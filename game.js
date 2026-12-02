@@ -22,14 +22,31 @@
   const canopyHud = document.getElementById("canopy-hud");
   const canopyAngleDisplay = document.getElementById("canopy-angle");
   const canopyFeedback = document.getElementById("canopy-feedback");
+  const balanceHud = document.getElementById("balance-hud");
+  const balanceAngle = document.getElementById("balance-angle");
+  const balanceMeter = document.querySelector(".balance-meter");
+  const balanceMeterFill = document.getElementById("balance-meter-fill");
+  const balanceFeedback = document.getElementById("balance-feedback");
+  const stabilizeButton = document.getElementById("stabilize-button");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const FLOOR = 447;
   const GRAVITY = 1550;
+  const MAX_PLATFORM_ANGLE = 0.32;
   const keys = new Set();
   function createSwitches() {
     return [285, 570, 835].map((x) => ({ x, active: false }));
+  }
+
+  const GARDEN_LAYOUT = [
+    { x: 42, y: 306, width: 248, depth: 51, float: 0.7, treeX: 153, scale: 0.89, wood: false, palette: ["#6e9a58", "#82aa61", "#91b36a"] },
+    { x: 355, y: 253, width: 206, depth: 43, float: 1.8, treeX: 454, scale: 0.73, wood: true, palette: ["#76965a", "#8cab64", "#9ab970"] },
+    { x: 665, y: 313, width: 263, depth: 49, float: 2.6, treeX: 794, scale: 1, wood: true, palette: ["#658f55", "#7da45e", "#8eb16a"] }
+  ];
+
+  function createPlatforms() {
+    return GARDEN_LAYOUT.map(() => ({ angle: 0, angularVelocity: 0 }));
   }
 
   const state = {
@@ -48,6 +65,8 @@
     switches: createSwitches(),
     switchMessage: "",
     switchMessageTimer: 0,
+    platforms: createPlatforms(),
+    touchStabilizing: false,
     gyroAngle: 1.15,
     gyroMessage: "",
     gyroMessageTimer: 0,
@@ -105,6 +124,8 @@
     state.switches = createSwitches();
     state.switchMessage = "";
     state.switchMessageTimer = 0;
+    state.platforms = createPlatforms();
+    state.touchStabilizing = false;
     state.gyroAngle = 1.15;
     state.gyroMessage = "";
     state.gyroMessageTimer = 0;
@@ -146,6 +167,7 @@
       state.mode = "paused";
       pauseIndicator.hidden = false;
       keys.clear();
+      state.touchStabilizing = false;
     } else if (state.mode === "paused") {
       state.mode = "running";
       pauseIndicator.hidden = true;
@@ -230,6 +252,10 @@
     const gardenSwitch = findNearbySwitch();
     if (!gardenSwitch) return;
     gardenSwitch.active = !gardenSwitch.active;
+    const switchIndex = state.switches.indexOf(gardenSwitch);
+    const switchGarden = GARDEN_LAYOUT[switchIndex];
+    const switchLeverage = Math.sign(gardenSwitch.x - (switchGarden.x + switchGarden.width / 2));
+    state.platforms[switchIndex].angularVelocity += switchLeverage * (gardenSwitch.active ? 0.9 : -0.55);
     if (gardenSwitch.active) {
       state.score += 1;
       scoreDisplay.textContent = formatScore(state.score);
@@ -272,6 +298,7 @@
 
     state.prunedTips += 1;
     state.score += 2;
+    state.platforms[1].angularVelocity += 0.45;
     scoreDisplay.textContent = formatScore(state.score);
     state.gyroMessage = "CANOPY PRUNED  +2";
     state.gyroMessageTimer = 1.5;
@@ -296,6 +323,80 @@
       feedback = canopyAligned() ? "ALIGNED · PRESS K TO PRUNE" : "J/L ROTATE · K PRUNE";
     }
     if (canopyFeedback.textContent !== feedback) canopyFeedback.textContent = feedback;
+  }
+
+  function nearestPlatformIndex(worldX) {
+    let nearestIndex = 0;
+    let nearestDistance = Infinity;
+    GARDEN_LAYOUT.forEach((garden, index) => {
+      const distance = Math.abs(worldX - (garden.x + garden.width / 2));
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = index;
+      }
+    });
+    return nearestIndex;
+  }
+
+  function platformStability(platform) {
+    const strain = Math.abs(platform.angle) / MAX_PLATFORM_ANGLE * 0.72 +
+      Math.abs(platform.angularVelocity) * 0.07;
+    return Math.max(0, Math.min(1, 1 - strain));
+  }
+
+  function updatePlatformBalance(dt, direction) {
+    const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const playerCenter = state.player.x + state.player.width / 2;
+    state.platforms.forEach((platform, index) => {
+      const garden = GARDEN_LAYOUT[index];
+      const center = garden.x + garden.width / 2;
+      const proximity = Math.max(0, 1 - Math.abs(playerCenter - center) / (garden.width * 0.7));
+      const breeze = Math.sin(state.elapsed * 1.35 + index * 2.15) * 0.68;
+      const movementForce = state.player.moving ? direction * proximity * 1.15 : 0;
+      const spring = stabilizing ? 27 : 9;
+      const damping = stabilizing ? 11 : 3.2;
+      const forceScale = stabilizing ? 0.34 : 1;
+      const acceleration = (breeze + movementForce) * forceScale -
+        platform.angle * spring - platform.angularVelocity * damping;
+
+      platform.angularVelocity += acceleration * dt;
+      platform.angle += platform.angularVelocity * dt;
+      if (Math.abs(platform.angle) > MAX_PLATFORM_ANGLE) {
+        platform.angle = Math.sign(platform.angle) * MAX_PLATFORM_ANGLE;
+        platform.angularVelocity *= -0.2;
+      }
+    });
+  }
+
+  function applyLandingForce(worldX, impactSpeed) {
+    const index = nearestPlatformIndex(worldX);
+    const garden = GARDEN_LAYOUT[index];
+    const center = garden.x + garden.width / 2;
+    const leverage = Math.max(-1, Math.min(1, (worldX - center) / (garden.width / 2)));
+    if (Math.abs(leverage) < 0.08) return;
+    state.platforms[index].angularVelocity += leverage * Math.min(2.2, impactSpeed / 220);
+  }
+
+  function updatePlatformHud() {
+    const active = state.mode === "running" || state.mode === "paused";
+    balanceHud.hidden = !active;
+    stabilizeButton.hidden = !active;
+    if (!active) return;
+
+    const playerCenter = state.player.x + state.player.width / 2;
+    const platform = state.platforms[nearestPlatformIndex(playerCenter)];
+    const stability = Math.round(platformStability(platform) * 100);
+    const degrees = Math.round(platform.angle * 180 / Math.PI);
+    const angleText = `${degrees >= 0 ? "+" : ""}${degrees}°`;
+    const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const feedback = stabilizing ? "STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
+
+    if (balanceAngle.textContent !== angleText) balanceAngle.textContent = angleText;
+    if (balanceMeterFill.style.width !== `${stability}%`) balanceMeterFill.style.width = `${stability}%`;
+    if (balanceMeter.getAttribute("aria-valuenow") !== String(stability)) {
+      balanceMeter.setAttribute("aria-valuenow", String(stability));
+    }
+    if (balanceFeedback.textContent !== feedback) balanceFeedback.textContent = feedback;
   }
 
   function updateInteractButton() {
@@ -402,13 +503,19 @@
       player.facing = Math.sign(direction);
     }
     player.x = Math.max(28, Math.min(WIDTH - player.width - 26, player.x));
+    const wasGrounded = player.grounded;
     player.vy += GRAVITY * dt;
     player.y += player.vy * dt;
     if (player.y + player.height >= FLOOR) {
+      const impactSpeed = player.vy;
+      if (!wasGrounded && impactSpeed > 0) {
+        applyLandingForce(player.x + player.width / 2, impactSpeed);
+      }
       player.y = FLOOR - player.height;
       player.vy = 0;
       player.grounded = true;
     }
+    updatePlatformBalance(dt, direction);
 
     const playerBox = { x: player.x + 5, y: player.y + 4, width: player.width - 10, height: player.height - 4 };
     let hitObstacle = false;
@@ -533,15 +640,15 @@
   }
 
   function drawFloatingGardens(time) {
-    const gardens = [
-      { x: 42, y: 306, width: 248, depth: 51, float: 0.7, treeX: 153, scale: 0.89, wood: false, palette: ["#6e9a58", "#82aa61", "#91b36a"] },
-      { x: 355, y: 253, width: 206, depth: 43, float: 1.8, treeX: 454, scale: 0.73, wood: true, palette: ["#76965a", "#8cab64", "#9ab970"] },
-      { x: 665, y: 313, width: 263, depth: 49, float: 2.6, treeX: 794, scale: 1, wood: true, palette: ["#658f55", "#7da45e", "#8eb16a"] }
-    ];
-
-    gardens.forEach((garden, index) => {
+    GARDEN_LAYOUT.forEach((garden, index) => {
       const bob = Math.sin(time * 0.7 + garden.float) * 2.5;
       const y = garden.y + bob;
+      const pivotX = garden.x + garden.width / 2;
+      const pivotY = y + garden.depth * 0.5;
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(state.platforms[index].angle);
+      ctx.translate(-pivotX, -pivotY);
       if (state.switches[index] && state.switches[index].active) drawGardenGlow(garden.treeX, y - 42);
       drawFloatingIsland(garden.x, y, garden.width, garden.depth, garden.wood, garden.float);
       drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette, index === 1 ? state.prunedTips : 0);
@@ -550,6 +657,7 @@
       drawStone(garden.x + garden.width * 0.82, y + 2, 10, "#898d77");
       drawGrassTuft(garden.x + garden.width * 0.36, y + 2, 0.8);
       drawGrassTuft(garden.x + garden.width * 0.68, y + 3, 0.65);
+      ctx.restore();
     });
 
     drawFloatingPebble(318, 342 + Math.sin(time * 0.9) * 4, 17);
@@ -1027,6 +1135,7 @@
     drawParticles();
     updateInteractButton();
     updateCanopyHud();
+    updatePlatformHud();
     jumpButton.hidden = state.mode !== "running";
     if (state.mode === "title") drawDemoDew(time);
   }
@@ -1051,6 +1160,16 @@
   jumpButton.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     jump();
+  });
+  stabilizeButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    state.touchStabilizing = true;
+  });
+  window.addEventListener("pointerup", () => {
+    state.touchStabilizing = false;
+  });
+  window.addEventListener("pointercancel", () => {
+    state.touchStabilizing = false;
   });
   soundToggle.addEventListener("click", () => {
     state.sound = !state.sound;
@@ -1089,6 +1208,7 @@
     keys.clear();
     state.tilt = 0;
     state.gammaNeutral = null;
+    state.touchStabilizing = false;
   });
 
   makeScenery();
