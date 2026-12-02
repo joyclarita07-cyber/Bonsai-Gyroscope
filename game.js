@@ -40,6 +40,7 @@
   const FLOOR = 447;
   const GRAVITY = 1550;
   const MAX_PLATFORM_ANGLE = 0.32;
+  const JUMP_VELOCITY = -680;
   const keys = new Set();
   function createSwitches() {
     return [285, 570, 835].map((x) => ({ x, active: false }));
@@ -60,6 +61,7 @@
     score: 0,
     best: loadBest(),
     elapsed: 0,
+    renderTime: 0,
     spawnClock: 0,
     joltClock: 2.2,
     joltTimer: 0,
@@ -166,7 +168,7 @@
     interactButton.hidden = true;
     state.player = {
       x: 142, y: FLOOR - 52, vy: 0, width: 43, height: 52,
-      grounded: true, facing: 1, moving: false
+      grounded: true, groundedPlatform: null, facing: 1, moving: false
     };
     scoreDisplay.textContent = formatScore(0);
     state.mode = "running";
@@ -278,8 +280,13 @@
 
   function findNearbySwitch() {
     if (!state.player || !state.player.grounded) return null;
-    const playerCenter = state.player.x + state.player.width / 2;
-    return state.switches.find((gardenSwitch) => Math.abs(playerCenter - gardenSwitch.x) < 62) || null;
+    const playerBox = getPlayerHitbox();
+    return state.switches.find((gardenSwitch) => overlaps(playerBox, {
+      x: gardenSwitch.x - 22,
+      y: FLOOR - 48,
+      width: 44,
+      height: 43
+    })) || null;
   }
 
   function interactWithSwitch() {
@@ -324,8 +331,9 @@
 
   function jump() {
     if (state.mode !== "running" || !state.player.grounded) return;
-    state.player.vy = -640;
+    state.player.vy = JUMP_VELOCITY;
     state.player.grounded = false;
+    state.player.groundedPlatform = null;
     addParticle(state.player.x + state.player.width / 2, FLOOR - 5, "#c6e6a1", 5, 65);
     playTone(430, 0.06);
   }
@@ -340,6 +348,12 @@
 
   function pruneCanopy() {
     if (state.pruneCooldown > 0) return;
+    if (!playerTouchesCanopy()) {
+      state.gyroMessage = "MOVE CLOSER TO THE CANOPY";
+      state.gyroMessageTimer = 1.2;
+      state.pruneCooldown = 0.35;
+      return;
+    }
     if (!canopyAligned()) {
       state.gyroMessage = "ALIGN THE GREEN MARKER";
       state.gyroMessageTimer = 1.2;
@@ -386,7 +400,7 @@
     } else if (selectedRing === null) {
       feedback = "E AT A SWITCH TO POWER A RING";
     } else if (canopyAligned()) {
-      feedback = "ALL RINGS ALIGNED · PRESS K";
+      feedback = playerTouchesCanopy() ? "ALL RINGS ALIGNED · PRESS K" : "JUMP TO CANOPY · PRESS K";
     } else {
       feedback = `RING ${selectedRing + 1} POWERED · J/L ROTATE`;
     }
@@ -404,6 +418,67 @@
       }
     });
     return nearestIndex;
+  }
+
+  function getPlayerHitbox() {
+    const player = state.player;
+    return {
+      x: player.x + 5,
+      y: player.y + 4,
+      width: player.width - 10,
+      height: player.height - 4
+    };
+  }
+
+  function getCanopyHitbox() {
+    const garden = GARDEN_LAYOUT[1];
+    const bob = Math.sin(state.renderTime * 0.7 + garden.float) * 2.5;
+    const centerY = garden.y + bob - 66;
+    return { x: garden.treeX - 68, y: centerY - 44, width: 136, height: 88 };
+  }
+
+  function playerTouchesCanopy() {
+    return state.player !== null && overlaps(getPlayerHitbox(), getCanopyHitbox());
+  }
+
+  function platformTopAt(index, worldX) {
+    const garden = GARDEN_LAYOUT[index];
+    const platform = state.platforms[index];
+    const bob = Math.sin(state.renderTime * 0.7 + garden.float) * 2.5;
+    const pivotX = garden.x + garden.width / 2;
+    const pivotY = garden.y + bob + garden.depth / 2;
+    return pivotY + (worldX - pivotX) * Math.sin(platform.angle) -
+      garden.depth / 2 * Math.cos(platform.angle) + 4;
+  }
+
+  function findLandingPlatform(previousBottom, previousPlatform) {
+    const playerBox = getPlayerHitbox();
+    const playerCenter = state.player.x + state.player.width / 2;
+    const currentBottom = playerBox.y + playerBox.height;
+    let landing = null;
+
+    GARDEN_LAYOUT.forEach((garden, index) => {
+      const angle = state.platforms[index].angle;
+      const pivotX = garden.x + garden.width / 2;
+      const pivotY = garden.y + Math.sin(state.renderTime * 0.7 + garden.float) * 2.5 +
+        garden.depth / 2;
+      const left = pivotX - garden.width / 2 * Math.cos(angle) + garden.depth / 2 * Math.sin(angle);
+      const right = pivotX + garden.width / 2 * Math.cos(angle) + garden.depth / 2 * Math.sin(angle);
+      const horizontalOverlap = playerBox.x + playerBox.width > left &&
+        playerBox.x < right;
+      if (!horizontalOverlap) return;
+
+      const surfaceY = platformTopAt(index, playerCenter);
+      const crossedTop = previousBottom <= surfaceY && currentBottom >= surfaceY;
+      const stayedOnTop = previousPlatform === index &&
+        previousBottom >= surfaceY - 10 && previousBottom <= surfaceY + 10 &&
+        currentBottom >= surfaceY - 12;
+      if ((crossedTop || stayedOnTop) && (landing === null || surfaceY < landing.surfaceY)) {
+        landing = { index, surfaceY };
+      }
+    });
+
+    return landing;
   }
 
   function platformStability(platform) {
@@ -703,21 +778,38 @@
       player.facing = Math.sign(direction);
     }
     player.x = Math.max(28, Math.min(WIDTH - player.width - 26, player.x));
+    const previousBottom = player.y + player.height;
+    const previousPlatform = player.groundedPlatform;
     const wasGrounded = player.grounded;
+    player.grounded = false;
+    player.groundedPlatform = null;
     player.vy += GRAVITY * dt;
     player.y += player.vy * dt;
-    if (player.y + player.height >= FLOOR) {
-      const impactSpeed = player.vy;
-      if (!wasGrounded && impactSpeed > 0) {
+    const impactSpeed = player.vy;
+    const platformLanding = player.vy >= 0
+      ? findLandingPlatform(previousBottom, previousPlatform)
+      : null;
+    if (platformLanding) {
+      if (!wasGrounded || previousPlatform !== platformLanding.index) {
+        applyLandingForce(player.x + player.width / 2, impactSpeed);
+      }
+      player.y = platformLanding.surfaceY - player.height;
+      player.vy = 0;
+      player.grounded = true;
+      player.groundedPlatform = platformLanding.index;
+    }
+    if (!player.grounded && player.y + player.height >= FLOOR) {
+      if (impactSpeed > 0 && (!wasGrounded || previousPlatform !== null)) {
         applyLandingForce(player.x + player.width / 2, impactSpeed);
       }
       player.y = FLOOR - player.height;
       player.vy = 0;
       player.grounded = true;
+      player.groundedPlatform = null;
     }
     updatePlatformBalance(dt, direction);
 
-    const playerBox = { x: player.x + 5, y: player.y + 4, width: player.width - 10, height: player.height - 4 };
+    const playerBox = getPlayerHitbox();
     let hitObstacle = false;
     state.obstacles = state.obstacles.filter((obstacle) => {
       obstacle.x -= obstacle.speed * dt;
@@ -1472,8 +1564,9 @@
   function frame(timestamp) {
     const dt = state.previousTime ? Math.min((timestamp - state.previousTime) / 1000, 0.04) : 0;
     state.previousTime = timestamp;
+    state.renderTime = timestamp / 1000;
     update(dt);
-    render(timestamp / 1000);
+    render(state.renderTime);
     requestAnimationFrame(frame);
   }
 
