@@ -43,6 +43,35 @@
           </div>
         </div>
 
+        <div class="run-hud" id="run-hud" aria-label="Run status" hidden>
+          <div class="run-hud-cell">
+            <span class="run-hud-label">LEVEL</span>
+            <strong class="run-hud-value" id="hud-level">01</strong>
+          </div>
+          <div class="run-hud-cell run-hud-stability">
+            <div class="run-hud-heading"><span class="run-hud-label">STABILITY</span><strong id="hud-stability">100%</strong></div>
+            <div class="run-hud-meter" role="meter" aria-label="Platform stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <span id="hud-stability-fill"></span>
+            </div>
+            <div class="run-hud-subline"><span id="hud-platform-angle">+0°</span><small id="hud-stability-feedback">BALANCED</small></div>
+          </div>
+          <div class="run-hud-cell">
+            <span class="run-hud-label">SWITCHES</span>
+            <strong class="run-hud-value" id="hud-switches">0 / 3</strong>
+          </div>
+          <div class="run-hud-cell">
+            <span class="run-hud-label">EMP</span>
+            <strong class="run-hud-value hud-emp-state" id="hud-emp-state" role="status" aria-live="polite">STANDBY</strong>
+          </div>
+          <div class="run-hud-cell run-hud-objective">
+            <div class="run-hud-heading"><span class="run-hud-label">OBJECTIVE</span><strong id="hud-objective">0 / 3</strong></div>
+            <div class="run-hud-meter" role="meter" aria-label="Canopy tips pruned" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
+              <span id="hud-objective-fill"></span>
+            </div>
+            <small class="run-hud-objective-label">PRUNE CANOPY</small>
+          </div>
+        </div>
+
         <div class="canvas-wrap">
           <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move or jump to avoid tumbleweeds and overgrowing branch knots. Jump onto terraces to reach the canopy. Press E near a switch to power its gyroscope ring and stabilize that platform. Use J and L to rotate the selected ring, align all three rings, and press K near the canopy to prune. EMP warnings appear before a pulse temporarily locks the most recently used switch. Hold Shift to steady all platforms and incoming jolts. Tilt controls are optional.">
           </canvas>
@@ -59,13 +88,6 @@
           <div class="canopy-hud" id="canopy-hud" hidden aria-label="Canopy gyroscope status">
             <div class="canopy-hud-heading"><span class="canopy-dot"></span><span id="canopy-hud-label">CANOPY GYRO · OFF</span><strong id="canopy-angle">---°</strong></div>
             <div class="canopy-hud-feedback" id="canopy-feedback">E AT A SWITCH TO POWER A RING</div>
-          </div>
-          <div class="balance-hud" id="balance-hud" hidden aria-label="Terrace balance status">
-            <div class="balance-hud-heading"><span>TERRACE BALANCE</span><strong id="balance-angle">+0°</strong></div>
-            <div class="balance-meter" role="meter" aria-label="Platform stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-              <span class="balance-meter-fill" id="balance-meter-fill"></span>
-            </div>
-            <div class="balance-hud-feedback" id="balance-feedback">HOLD SHIFT TO STEADY</div>
           </div>
           <div class="jolt-notice" id="jolt-notice" role="status" aria-live="polite" hidden>
             <span class="jolt-mark" aria-hidden="true">✦</span>

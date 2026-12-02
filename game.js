@@ -23,11 +23,18 @@
   const canopyHudLabel = document.getElementById("canopy-hud-label");
   const canopyAngleDisplay = document.getElementById("canopy-angle");
   const canopyFeedback = document.getElementById("canopy-feedback");
-  const balanceHud = document.getElementById("balance-hud");
-  const balanceAngle = document.getElementById("balance-angle");
-  const balanceMeter = document.querySelector(".balance-meter");
-  const balanceMeterFill = document.getElementById("balance-meter-fill");
-  const balanceFeedback = document.getElementById("balance-feedback");
+  const runHud = document.getElementById("run-hud");
+  const hudLevel = document.getElementById("hud-level");
+  const hudStability = document.getElementById("hud-stability");
+  const hudStabilityMeter = document.querySelector(".run-hud-stability .run-hud-meter");
+  const hudStabilityFill = document.getElementById("hud-stability-fill");
+  const hudPlatformAngle = document.getElementById("hud-platform-angle");
+  const hudStabilityFeedback = document.getElementById("hud-stability-feedback");
+  const hudSwitches = document.getElementById("hud-switches");
+  const hudEmpState = document.getElementById("hud-emp-state");
+  const hudObjective = document.getElementById("hud-objective");
+  const hudObjectiveMeter = document.querySelector(".run-hud-objective .run-hud-meter");
+  const hudObjectiveFill = document.getElementById("hud-objective-fill");
   const stabilizeButton = document.getElementById("stabilize-button");
   const empNotice = document.getElementById("emp-notice");
   const empNoticeTitle = document.getElementById("emp-notice-title");
@@ -605,9 +612,9 @@
       : `RING ${switchIndex + 1} SWITCH LOCKED · ${seconds}S`;
   }
 
-  function updatePlatformHud() {
+  function updateRunHud() {
     const active = state.mode === "running" || state.mode === "paused";
-    balanceHud.hidden = !active;
+    runHud.hidden = !active;
     stabilizeButton.hidden = !active;
     if (!active) return;
 
@@ -623,13 +630,32 @@
     const feedback = jolted
       ? stabilizing ? "STEADYING JOLT" : switchStabilizing ? "SWITCH ABSORBING JOLT" : "JOLT! HOLD SHIFT"
       : stabilizing ? "STABILIZING" : switchStabilizing ? "SWITCH STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
+    const level = Math.floor(state.elapsed / 30) + 1;
+    const activeSwitches = state.switches.filter((gardenSwitch) => gardenSwitch.active).length;
+    const empState = state.empWarningTimer > 0
+      ? `WARN ${Math.ceil(state.empWarningTimer)}S`
+      : state.empLockTimer > 0
+        ? `LOCK ${Math.ceil(state.empLockTimer)}S`
+        : state.lastUsedSwitch === null
+          ? "STANDBY"
+          : `IN ${Math.ceil(state.empClock)}S`;
+    const empWarning = state.empWarningTimer > 0;
+    const empLocked = state.empLockTimer > 0;
+    const objectiveProgress = Math.min(3, state.prunedTips);
 
-    if (balanceAngle.textContent !== angleText) balanceAngle.textContent = angleText;
-    if (balanceMeterFill.style.width !== `${stability}%`) balanceMeterFill.style.width = `${stability}%`;
-    if (balanceMeter.getAttribute("aria-valuenow") !== String(stability)) {
-      balanceMeter.setAttribute("aria-valuenow", String(stability));
-    }
-    if (balanceFeedback.textContent !== feedback) balanceFeedback.textContent = feedback;
+    hudLevel.textContent = String(level).padStart(2, "0");
+    hudStability.textContent = `${stability}%`;
+    hudPlatformAngle.textContent = angleText;
+    hudStabilityFeedback.textContent = feedback;
+    hudSwitches.textContent = `${activeSwitches} / ${state.switches.length}`;
+    hudEmpState.textContent = empState;
+    hudEmpState.classList.toggle("is-warning", empWarning);
+    hudEmpState.classList.toggle("is-locked", empLocked);
+    hudObjective.textContent = `${objectiveProgress} / 3`;
+    hudStabilityFill.style.width = `${stability}%`;
+    hudObjectiveFill.style.width = `${objectiveProgress / 3 * 100}%`;
+    hudStabilityMeter.setAttribute("aria-valuenow", String(stability));
+    hudObjectiveMeter.setAttribute("aria-valuenow", String(objectiveProgress));
   }
 
   function updateInteractButton() {
@@ -1548,7 +1574,7 @@
     drawParticles();
     updateInteractButton();
     updateCanopyHud();
-    updatePlatformHud();
+    updateRunHud();
     updateEmpNotice();
     joltNotice.hidden = state.mode !== "running" || state.joltTimer <= 0;
     jumpButton.hidden = state.mode !== "running";
