@@ -20,6 +20,7 @@
   const interactButton = document.getElementById("interact-button");
   const jumpButton = document.getElementById("jump-button");
   const canopyHud = document.getElementById("canopy-hud");
+  const canopyHudLabel = document.getElementById("canopy-hud-label");
   const canopyAngleDisplay = document.getElementById("canopy-angle");
   const canopyFeedback = document.getElementById("canopy-feedback");
   const balanceHud = document.getElementById("balance-hud");
@@ -67,11 +68,12 @@
     gammaNeutral: null,
     orientationTimeout: null,
     switches: createSwitches(),
+    selectedRing: null,
     switchMessage: "",
     switchMessageTimer: 0,
     platforms: createPlatforms(),
     touchStabilizing: false,
-    gyroAngle: 1.15,
+    ringAngles: [1.15, 1.15, 1.15],
     gyroMessage: "",
     gyroMessageTimer: 0,
     pruneCooldown: 0,
@@ -133,11 +135,12 @@
     joltNotice.classList.remove("is-entering");
     canvasWrap.classList.remove("is-jolting");
     state.switches = createSwitches();
+    state.selectedRing = null;
     state.switchMessage = "";
     state.switchMessageTimer = 0;
     state.platforms = createPlatforms();
     state.touchStabilizing = false;
-    state.gyroAngle = 1.15;
+    state.ringAngles = [1.15, 1.15, 1.15];
     state.gyroMessage = "";
     state.gyroMessageTimer = 0;
     state.pruneCooldown = 0;
@@ -266,6 +269,14 @@
     if (!gardenSwitch) return;
     gardenSwitch.active = !gardenSwitch.active;
     const switchIndex = state.switches.indexOf(gardenSwitch);
+    if (gardenSwitch.active) {
+      state.selectedRing = switchIndex;
+    } else if (state.selectedRing === switchIndex) {
+      const fallbackRing = state.switches.findIndex((candidate) => candidate.active);
+      state.selectedRing = fallbackRing < 0 ? null : fallbackRing;
+    }
+    state.gyroMessage = "";
+    state.gyroMessageTimer = 0;
     const switchGarden = GARDEN_LAYOUT[switchIndex];
     const switchLeverage = Math.sign(gardenSwitch.x - (switchGarden.x + switchGarden.width / 2));
     state.platforms[switchIndex].angularVelocity += switchLeverage * (gardenSwitch.active ? 0.9 : -0.55);
@@ -274,10 +285,10 @@
       scoreDisplay.textContent = formatScore(state.score);
       addParticle(gardenSwitch.x, FLOOR - 19, "#d5f39d", 14, 105);
       playTone(680, 0.11);
-      state.switchMessage = "TERRACE AWAKENED";
+      state.switchMessage = `RING ${switchIndex + 1} ON · PLATFORM STEADY`;
     } else {
       playTone(300, 0.09);
-      state.switchMessage = "TERRACE AT REST";
+      state.switchMessage = `RING ${switchIndex + 1} OFF`;
     }
     state.switchMessageTimer = 1.6;
   }
@@ -290,8 +301,12 @@
     playTone(430, 0.06);
   }
 
+  function ringAligned(angle) {
+    return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) < 0.14;
+  }
+
   function canopyAligned() {
-    return Math.abs(Math.atan2(Math.sin(state.gyroAngle), Math.cos(state.gyroAngle))) < 0.14;
+    return state.ringAngles.every(ringAligned);
   }
 
   function pruneCanopy() {
@@ -326,14 +341,25 @@
     canopyHud.hidden = !active;
     if (!active) return;
 
-    const degrees = canopyAligned() ? 0 : Math.round((state.gyroAngle * 180 / Math.PI) % 360) % 360;
-    const angleText = `${String(degrees).padStart(3, "0")}°`;
+    const selectedRing = state.selectedRing;
+    canopyHudLabel.textContent = selectedRing === null
+      ? "CANOPY GYRO · OFF"
+      : `CANOPY GYRO · RING ${selectedRing + 1}`;
+    const angle = selectedRing === null ? null : state.ringAngles[selectedRing];
+    const degrees = angle === null
+      ? null
+      : ringAligned(angle) ? 0 : Math.round((angle * 180 / Math.PI) % 360 + 360) % 360;
+    const angleText = degrees === null ? "---°" : `${String(degrees).padStart(3, "0")}°`;
     if (canopyAngleDisplay.textContent !== angleText) canopyAngleDisplay.textContent = angleText;
     let feedback;
     if (state.gyroMessageTimer > 0) {
       feedback = state.gyroMessage;
+    } else if (selectedRing === null) {
+      feedback = "E AT A SWITCH TO POWER A RING";
+    } else if (canopyAligned()) {
+      feedback = "ALL RINGS ALIGNED · PRESS K";
     } else {
-      feedback = canopyAligned() ? "ALIGNED · PRESS K TO PRUNE" : "J/L ROTATE · K PRUNE";
+      feedback = `RING ${selectedRing + 1} POWERED · J/L ROTATE`;
     }
     if (canopyFeedback.textContent !== feedback) canopyFeedback.textContent = feedback;
   }
@@ -358,17 +384,18 @@
   }
 
   function updatePlatformBalance(dt, direction) {
-    const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const manuallyStabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
     const playerCenter = state.player.x + state.player.width / 2;
     state.platforms.forEach((platform, index) => {
       const garden = GARDEN_LAYOUT[index];
+      const switchStabilizing = state.switches[index].active;
       const center = garden.x + garden.width / 2;
       const proximity = Math.max(0, 1 - Math.abs(playerCenter - center) / (garden.width * 0.7));
       const breeze = Math.sin(state.elapsed * 1.35 + index * 2.15) * 0.68;
       const movementForce = state.player.moving ? direction * proximity * 1.15 : 0;
-      const spring = stabilizing ? 27 : 9;
-      const damping = stabilizing ? 11 : 3.2;
-      const forceScale = stabilizing ? 0.34 : 1;
+      const spring = manuallyStabilizing ? 27 : switchStabilizing ? 20 : 9;
+      const damping = manuallyStabilizing ? 11 : switchStabilizing ? 8 : 3.2;
+      const forceScale = manuallyStabilizing ? 0.34 : switchStabilizing ? 0.45 : 1;
       const acceleration = (breeze + movementForce) * forceScale -
         platform.angle * spring - platform.angularVelocity * damping;
 
@@ -394,13 +421,14 @@
     const targetIndex = Math.floor(Math.random() * state.platforms.length);
     const direction = Math.random() < 0.5 ? -1 : 1;
     const intensity = 2.3 + Math.random() * 0.8;
-    const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
-    const mitigation = stabilizing ? 0.48 : 1;
+    const manuallyStabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
 
     state.platforms.forEach((platform, index) => {
       const distance = Math.abs(index - targetIndex);
       const share = index === targetIndex ? 1 : 0.2 / distance;
-      platform.angularVelocity += direction * intensity * share * mitigation;
+      const manualMitigation = manuallyStabilizing ? 0.48 : 1;
+      const switchMitigation = state.switches[index].active ? 0.42 : 1;
+      platform.angularVelocity += direction * intensity * share * manualMitigation * switchMitigation;
     });
 
     const garden = GARDEN_LAYOUT[targetIndex];
@@ -427,15 +455,17 @@
     if (!active) return;
 
     const playerCenter = state.player.x + state.player.width / 2;
-    const platform = state.platforms[nearestPlatformIndex(playerCenter)];
+    const platformIndex = nearestPlatformIndex(playerCenter);
+    const platform = state.platforms[platformIndex];
     const stability = Math.round(platformStability(platform) * 100);
     const degrees = Math.round(platform.angle * 180 / Math.PI);
     const angleText = `${degrees >= 0 ? "+" : ""}${degrees}°`;
     const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
     const jolted = state.mode === "running" && state.joltTimer > 0;
+    const switchStabilizing = state.switches[platformIndex].active;
     const feedback = jolted
-      ? stabilizing ? "STEADYING JOLT" : "JOLT! HOLD SHIFT"
-      : stabilizing ? "STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
+      ? stabilizing ? "STEADYING JOLT" : switchStabilizing ? "SWITCH ABSORBING JOLT" : "JOLT! HOLD SHIFT"
+      : stabilizing ? "STABILIZING" : switchStabilizing ? "SWITCH STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
 
     if (balanceAngle.textContent !== angleText) balanceAngle.textContent = angleText;
     if (balanceMeterFill.style.width !== `${stability}%`) balanceMeterFill.style.width = `${stability}%`;
@@ -449,8 +479,14 @@
     const gardenSwitch = state.mode === "running" ? findNearbySwitch() : null;
     interactButton.hidden = !gardenSwitch;
     if (gardenSwitch) {
-      interactButton.firstChild.textContent = gardenSwitch.active ? "REST TERRACE " : "WAKE TERRACE ";
-      interactButton.setAttribute("aria-label", gardenSwitch.active ? "Turn off the garden switch" : "Activate the garden switch");
+      const switchIndex = state.switches.indexOf(gardenSwitch);
+      interactButton.firstChild.textContent = `RING ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
+      interactButton.setAttribute(
+        "aria-label",
+        gardenSwitch.active
+          ? `Turn off ring ${switchIndex + 1} and its terrace stabilizer`
+          : `Power ring ${switchIndex + 1} and stabilize its terrace`
+      );
     }
   }
 
@@ -536,8 +572,10 @@
     state.pruneCooldown = Math.max(0, state.pruneCooldown - dt);
     state.canopyFlashTimer = Math.max(0, state.canopyFlashTimer - dt);
     const ringDirection = (keys.has("KeyL") ? 1 : 0) - (keys.has("KeyJ") ? 1 : 0);
-    state.gyroAngle = (state.gyroAngle + ringDirection * 2.4 * dt + Math.PI * 2) % (Math.PI * 2);
-    if (ringDirection !== 0) {
+    const selectedRing = state.selectedRing;
+    if (ringDirection !== 0 && selectedRing !== null && state.switches[selectedRing].active) {
+      state.ringAngles[selectedRing] =
+        (state.ringAngles[selectedRing] + ringDirection * 2.4 * dt + Math.PI * 2) % (Math.PI * 2);
       state.gyroMessage = "";
       state.gyroMessageTimer = 0;
     }
@@ -772,20 +810,22 @@
     ];
     const aligned = canopyAligned();
     rings.forEach((ring, index) => {
+      const powered = state.switches[index].active;
+      const selected = state.selectedRing === index;
       ctx.save();
-      ctx.rotate(state.gyroAngle + ring.tilt);
-      ctx.strokeStyle = ring.color;
-      ctx.globalAlpha = index === 0 ? 0.94 : 0.78;
-      ctx.lineWidth = index === 0 ? 2.4 : 1.8;
+      ctx.rotate(state.ringAngles[index] + ring.tilt);
+      ctx.strokeStyle = selected ? "#eaffb5" : ring.color;
+      ctx.globalAlpha = selected ? 1 : powered ? 0.9 : 0.52;
+      ctx.lineWidth = selected ? 3 : powered ? 2.2 : 1.6;
       if (index === 2) ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.ellipse(0, 0, ring.radiusX, ring.radiusY, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = ring.marker;
+      ctx.fillStyle = ringAligned(state.ringAngles[index]) ? "#eaffb5" : selected ? "#eaffb5" : ring.marker;
       ctx.beginPath();
-      ctx.arc(ring.radiusX, 0, index === 0 ? 4 : 2.8, 0, Math.PI * 2);
+      ctx.arc(ring.radiusX, 0, selected ? 5 : 2.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
@@ -1022,7 +1062,7 @@
 
   function drawSwitches(time) {
     const nearby = state.mode === "running" ? findNearbySwitch() : null;
-    state.switches.forEach((gardenSwitch) => {
+    state.switches.forEach((gardenSwitch, index) => {
       const x = gardenSwitch.x;
       const active = gardenSwitch.active;
       if (active) {
@@ -1054,20 +1094,27 @@
       ctx.arc(x + (active ? 6 : -6), FLOOR - 38, 4, 0, Math.PI * 2);
       ctx.fill();
 
+      if (nearby !== gardenSwitch) {
+        ctx.fillStyle = active ? "#dff7ac" : "#c2b69a";
+        ctx.font = '7px "DM Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.fillText(`R${index + 1}`, x, FLOOR - 49);
+      }
+
       if (nearby === gardenSwitch) {
         ctx.fillStyle = "rgba(16, 34, 26, .86)";
-        ctx.fillRect(x - 43, FLOOR - 61, 86, 16);
+        ctx.fillRect(x - 54, FLOOR - 61, 108, 16);
         ctx.fillStyle = "#e3efda";
         ctx.font = '9px "DM Mono", monospace';
         ctx.textAlign = "center";
-        ctx.fillText(active ? "E  TO REST" : "E  TO WAKE", x, FLOOR - 50);
+        ctx.fillText(`E  RING ${index + 1} ${active ? "OFF" : "ON"}`, x, FLOOR - 50);
       }
     });
 
     if (state.switchMessageTimer > 0) {
       ctx.globalAlpha = Math.min(1, state.switchMessageTimer * 2);
       ctx.fillStyle = "rgba(17, 38, 29, .75)";
-      ctx.fillRect(WIDTH / 2 - 88, 22, 176, 26);
+      ctx.fillRect(WIDTH / 2 - 130, 22, 260, 26);
       ctx.fillStyle = "#d8efa9";
       ctx.font = '10px "DM Mono", monospace';
       ctx.textAlign = "center";
