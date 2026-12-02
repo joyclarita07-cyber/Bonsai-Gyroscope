@@ -26,6 +26,7 @@
   const levelToggleButton = document.getElementById("level-toggle");
   const levelToggleLabel = document.getElementById("level-toggle-label");
   const canvasLevelLabel = document.getElementById("canvas-level-label");
+  const switchControlLabel = document.getElementById("switch-control-label");
   const runHud = document.getElementById("run-hud");
   const hudLevel = document.getElementById("hud-level");
   const hudStability = document.getElementById("hud-stability");
@@ -83,6 +84,50 @@
       empInterval: 8,
       empIntervalVariation: 2,
       branchKnotChance: 0.25
+    },
+    3: {
+      number: 3,
+      activePlatformCount: 3,
+      initialSpawnDelay: 1.4,
+      spawnInterval: 1.35,
+      obstacleSpeed: 345,
+      initialJoltDelay: 2.6,
+      joltInterval: 3.8,
+      joltIntervalVariation: 2.2,
+      joltIntensity: 3.2,
+      joltIntensityVariation: 2,
+      chaoticJoltSpread: true,
+      empInitialDelay: 4.5,
+      empInterval: 5,
+      empIntervalVariation: 1.8,
+      branchKnotChance: 0.3,
+      branchTangleChance: 0.24
+    }
+  };
+  const LEVEL_CONTENT = {
+    1: {
+      difficulty: "BEGINNER",
+      kicker: "LEVEL 01 · YOUR FIRST GROVE",
+      title: "Find your<br><span>groove.</span>",
+      copy: "Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.",
+      note: "ONE GYRO RING · ONE TERRACE TO STEADY",
+      canvasDescription: "Level 1 game area with three calm floating bonsai terraces, one balancing platform, one gyroscope ring and one switch, gentle hazards, and occasional wind jolts. Move and jump to explore. Press E by the switch to power the ring and stabilize its terrace. Use J and L to align the ring, then press K near the canopy to prune. EMP warnings appear before a pulse temporarily locks the switch. Hold Shift to steady the platform and incoming jolts. Tilt controls are optional."
+    },
+    2: {
+      difficulty: "ADVANCED",
+      kicker: "LEVEL 02 · THE WINDING GROVE",
+      title: "Balance the<br><span>branches.</span>",
+      copy: "Cross linked terraces, power three gyro nodes and prune the canopy.<br>EMP pulses lock switches · branch knots grow into your path.",
+      note: "THREE NODES · CONNECTED TERRACES · STAY ALERT",
+      canvasDescription: "Level 2 game area with three connected floating bonsai terraces, three gyroscope nodes, and three stabilizer switches. Move and jump between terraces. Press E by a switch to power its node and stabilize its platform. Use J and L to align all nodes, then press K near the canopy to prune. Periodic EMP pulses warn before locking the most recently used switch. Overgrowing branch knots and faster hazards block the path. Hold Shift to steady platforms and jolts."
+    },
+    3: {
+      difficulty: "EXPERT",
+      kicker: "LEVEL 03 · THE STORM CANOPY",
+      title: "Master the<br><span>storm.</span>",
+      copy: "Link three gyro arrays across the floating grove.<br>Chaos jolts, rapid EMP locks, and thorn tangles await.",
+      note: "THREE ARRAYS · CHAOS JOLTS · THORN TANGLES",
+      canvasDescription: "Level 3 expert game area with three interconnected gyroscope arrays across floating bonsai terraces. Strong unpredictable jolts, frequent EMP pulses, thorny branch tangles, and fast hazards challenge you. Move and jump between terraces, press E by a switch to power its array, use J and L to align all arrays, and press K near the canopy to prune. Hold Shift to steady platforms and jolts."
     }
   };
   const keys = new Set();
@@ -160,36 +205,34 @@
     return LEVEL_CONFIGS[state.level];
   }
 
+  function getDeviceName() {
+    return state.level === 1 ? "RING" : state.level === 3 ? "ARRAY" : "NODE";
+  }
+
   function updateLevelIntro() {
-    const advanced = state.level === 2;
-    levelToggleLabel.textContent = advanced ? "LEVEL 02 · ADVANCED" : "LEVEL 01 · BEGINNER";
-    levelToggleButton.setAttribute("aria-pressed", String(advanced));
+    const content = LEVEL_CONTENT[state.level];
+    const nextLevel = state.level === 3 ? 1 : state.level + 1;
+    levelToggleLabel.textContent = `LEVEL 0${state.level} · ${content.difficulty}`;
+    levelToggleButton.setAttribute("aria-pressed", String(state.level !== 1));
     levelToggleButton.setAttribute(
       "aria-label",
-      `${advanced ? "Level 2 selected. Switch to Level 1" : "Level 1 selected. Switch to Level 2"}`
+      `Level ${state.level} selected. Switch to Level ${nextLevel}`
     );
-    screenKicker.textContent = advanced ? "LEVEL 02 · THE WINDING GROVE" : "LEVEL 01 · YOUR FIRST GROVE";
-    screenTitle.innerHTML = advanced
-      ? "Balance the<br><span>branches.</span>"
-      : "Find your<br><span>groove.</span>";
-    screenCopy.innerHTML = advanced
-      ? "Cross linked terraces, power three gyro nodes and prune the canopy.<br>EMP pulses lock switches · branch knots grow into your path."
-      : "Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.";
-    screenNote.textContent = advanced
-      ? "THREE NODES · CONNECTED TERRACES · STAY ALERT"
-      : "ONE GYRO RING · ONE TERRACE TO STEADY";
-    playButton.innerHTML = advanced
-      ? `START LEVEL 02 <span aria-hidden="true">↗</span>`
-      : `LET'S PLAY <span aria-hidden="true">↗</span>`;
-    canvasLevelLabel.textContent = advanced ? "GROVE 02" : "GROVE 01";
-    canvas.setAttribute("aria-label", advanced
-      ? "Level 2 game area with three connected floating bonsai terraces, three gyroscope nodes, and three stabilizer switches. Move and jump between terraces. Press E by a switch to power its node and stabilize its platform. Use J and L to align all nodes, then press K near the canopy to prune. Periodic EMP pulses warn before locking the most recently used switch. Overgrowing branch knots and faster hazards block the path. Hold Shift to steady platforms and jolts."
-      : "Level 1 game area with three calm floating bonsai terraces, one balancing platform, one gyroscope ring and one switch, gentle hazards, and occasional wind jolts. Move and jump to explore. Press E by the switch to power the ring and stabilize its terrace. Use J and L to align the ring, then press K near the canopy to prune. EMP warnings appear before a pulse temporarily locks the switch. Hold Shift to steady the platform and incoming jolts. Tilt controls are optional.");
+    screenKicker.textContent = content.kicker;
+    screenTitle.innerHTML = content.title;
+    screenCopy.innerHTML = content.copy;
+    screenNote.textContent = content.note;
+    switchControlLabel.textContent = `POWER ${getDeviceName()}`;
+    playButton.innerHTML = state.level === 1
+      ? `LET'S PLAY <span aria-hidden="true">↗</span>`
+      : `START LEVEL 0${state.level} <span aria-hidden="true">↗</span>`;
+    canvasLevelLabel.textContent = `GROVE 0${state.level}`;
+    canvas.setAttribute("aria-label", content.canvasDescription);
   }
 
   function toggleLevel() {
     if (state.mode === "running" || state.mode === "paused") return;
-    state.level = state.level === 1 ? 2 : 1;
+    state.level = state.level === 3 ? 1 : state.level + 1;
     state.switches = createSwitches(state.level);
     state.platforms = createPlatforms();
     state.ringAngles = createRingAngles(state.level);
@@ -408,8 +451,9 @@
     const gardenSwitch = findNearbySwitch();
     if (!gardenSwitch) return;
     const switchIndex = state.switches.indexOf(gardenSwitch);
+    const deviceName = getDeviceName();
     if (state.empLockedSwitch === switchIndex && state.empLockTimer > 0) {
-      state.switchMessage = `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} EMP LOCKED`;
+      state.switchMessage = `${deviceName} ${switchIndex + 1} EMP LOCKED`;
       state.switchMessageTimer = 0.8;
       return;
     }
@@ -436,10 +480,10 @@
       scoreDisplay.textContent = formatScore(state.score);
       addParticle(gardenSwitch.x, FLOOR - 19, "#d5f39d", 14, 105);
       playTone(680, 0.11);
-      state.switchMessage = `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} ON · PLATFORM STEADY`;
+      state.switchMessage = `${deviceName} ${switchIndex + 1} ON · PLATFORM STEADY`;
     } else {
       playTone(300, 0.09);
-      state.switchMessage = `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} OFF`;
+      state.switchMessage = `${deviceName} ${switchIndex + 1} OFF`;
     }
     state.switchMessageTimer = 1.6;
   }
@@ -502,10 +546,12 @@
 
     const selectedRing = state.selectedRing;
     canopyHudLabel.textContent = selectedRing === null
-      ? state.level === 1 ? "CANOPY GYRO · OFF" : "GYRO NODES · OFF"
+      ? state.level === 1 ? "CANOPY GYRO · OFF" : state.level === 3 ? "GYRO ARRAYS · OFF" : "GYRO NODES · OFF"
       : state.level === 1
         ? `CANOPY GYRO · RING ${selectedRing + 1}`
-        : `GYRO NODE ${selectedRing + 1} OF ${state.ringAngles.length}`;
+        : state.level === 3
+          ? `GYRO ARRAY ${selectedRing + 1} OF ${state.ringAngles.length}`
+          : `GYRO NODE ${selectedRing + 1} OF ${state.ringAngles.length}`;
     const angle = selectedRing === null ? null : state.ringAngles[selectedRing];
     const degrees = angle === null
       ? null
@@ -518,13 +564,15 @@
     } else if (selectedRing === null) {
       feedback = state.level === 1
         ? "E AT THE SWITCH TO POWER THE RING"
-        : "E AT A SWITCH TO POWER A NODE";
+        : state.level === 3 ? "E AT A SWITCH TO POWER AN ARRAY" : "E AT A SWITCH TO POWER A NODE";
     } else if (canopyAligned()) {
       feedback = playerTouchesCanopy()
-        ? state.level === 1 ? "RING ALIGNED · PRESS K" : "ALL NODES ALIGNED · PRESS K"
+        ? state.level === 1
+          ? "RING ALIGNED · PRESS K"
+          : state.level === 3 ? "ALL ARRAYS ALIGNED · PRESS K" : "ALL NODES ALIGNED · PRESS K"
         : "JUMP TO CANOPY · PRESS K";
     } else {
-      feedback = `${state.level === 1 ? "RING" : "NODE"} ${selectedRing + 1} POWERED · J/L ROTATE`;
+      feedback = `${getDeviceName()} ${selectedRing + 1} POWERED · J/L ROTATE`;
     }
     if (canopyFeedback.textContent !== feedback) canopyFeedback.textContent = feedback;
   }
@@ -607,7 +655,7 @@
       }
     });
 
-    if (state.level === 2) {
+    if (state.level >= 2) {
       PLATFORM_LINKS.forEach((link, linkIndex) => {
         const index = GARDEN_LAYOUT.length + linkIndex;
         const horizontalOverlap = playerBox.x + playerBox.width > link.startX &&
@@ -629,7 +677,7 @@
   }
 
   function findPlatformLinkWalkSupport(previousX, previousBottom, previousPlatform, nextX, dt) {
-    if (state.level !== 2 || previousPlatform === null) return null;
+    if (state.level < 2 || previousPlatform === null) return null;
     const player = state.player;
     const previousCenter = previousX + player.width / 2;
     const nextCenter = nextX + player.width / 2;
@@ -719,10 +767,16 @@
     state.platforms.forEach((platform, index) => {
       if (index >= level.activePlatformCount) return;
       const distance = Math.abs(index - targetIndex);
-      const share = index === targetIndex ? 1 : 0.2 / distance;
+      const chaoticSpread = level.chaoticJoltSpread && index !== targetIndex;
+      const share = index === targetIndex
+        ? 1
+        : chaoticSpread
+          ? Math.random() < 0.82 ? (0.25 + Math.random() * 0.75) / distance : 0
+          : 0.2 / distance;
+      const impulseDirection = chaoticSpread && Math.random() < 0.5 ? -direction : direction;
       const manualMitigation = manuallyStabilizing ? 0.48 : 1;
       const switchMitigation = state.switches[index] && state.switches[index].active ? 0.42 : 1;
-      platform.angularVelocity += direction * intensity * share * manualMitigation * switchMitigation;
+      platform.angularVelocity += impulseDirection * intensity * share * manualMitigation * switchMitigation;
     });
 
     const garden = GARDEN_LAYOUT[targetIndex];
@@ -792,8 +846,8 @@
     const seconds = Math.ceil(warning ? state.empWarningTimer : state.empLockTimer);
     empNoticeTitle.textContent = warning ? "EMP WARNING" : "EMP ACTIVE";
     empNoticeMessage.textContent = warning
-      ? `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} SWITCH LOCKS IN ${seconds}S`
-      : `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} SWITCH LOCKED · ${seconds}S`;
+      ? `${getDeviceName()} ${switchIndex + 1} SWITCH LOCKS IN ${seconds}S`
+      : `${getDeviceName()} ${switchIndex + 1} SWITCH LOCKED · ${seconds}S`;
   }
 
   function updateRunHud() {
@@ -848,11 +902,12 @@
     if (gardenSwitch) {
       const switchIndex = state.switches.indexOf(gardenSwitch);
       const locked = state.empLockedSwitch === switchIndex && state.empLockTimer > 0;
-      const switchName = state.level === 1 ? "ring" : "gyro node";
+      const deviceName = getDeviceName();
+      const switchName = state.level === 1 ? "ring" : state.level === 3 ? "gyro array" : "gyro node";
       interactButton.disabled = locked;
       interactButton.firstChild.textContent = locked
-        ? `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} · EMP LOCK `
-        : `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
+        ? `${deviceName} ${switchIndex + 1} · EMP LOCK `
+        : `${deviceName} ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
       interactButton.setAttribute(
         "aria-label",
         locked
@@ -908,7 +963,21 @@
     const level = getLevelConfig();
     const speed = level.obstacleSpeed;
     const spawnRoll = Math.random();
-    if (spawnRoll < level.branchKnotChance) {
+    const branchTangleChance = level.branchTangleChance || 0;
+    if (spawnRoll < branchTangleChance) {
+      const size = 84 + Math.random() * 18;
+      state.obstacles.push({
+        type: "branchTangle",
+        x: WIDTH + size,
+        y: FLOOR - size * 0.88,
+        size,
+        speed: speed * (0.84 + Math.random() * 0.12),
+        rotation: (Math.random() - 0.5) * 0.3,
+        spin: (Math.random() - 0.5) * 0.55,
+        growth: 0,
+        phase: Math.random() * Math.PI * 2
+      });
+    } else if (spawnRoll < branchTangleChance + level.branchKnotChance) {
       const size = 62 + Math.random() * 10;
       state.obstacles.push({
         type: "branchKnot",
@@ -1043,11 +1112,14 @@
     state.obstacles = state.obstacles.filter((obstacle) => {
       obstacle.x -= obstacle.speed * dt;
       obstacle.rotation += obstacle.spin * dt;
-      if (obstacle.type === "branchKnot") {
+      const isBranchObstacle = obstacle.type === "branchKnot" || obstacle.type === "branchTangle";
+      if (isBranchObstacle) {
         obstacle.growth = Math.min(1, obstacle.growth + dt * 1.2);
       }
-      const box = obstacle.type === "branchKnot"
-        ? { x: obstacle.x + 4, y: obstacle.y + 8, width: obstacle.size - 8, height: obstacle.size - 12 }
+      const box = obstacle.type === "branchTangle"
+        ? { x: obstacle.x + 3, y: obstacle.y + 4, width: obstacle.size - 6, height: obstacle.size - 8 }
+        : obstacle.type === "branchKnot"
+          ? { x: obstacle.x + 4, y: obstacle.y + 8, width: obstacle.size - 8, height: obstacle.size - 12 }
         : { x: obstacle.x + 5, y: obstacle.y + 5, width: obstacle.size - 10, height: obstacle.size - 6 };
       if (state.invulnerable <= 0 && overlaps(playerBox, box)) {
         hitObstacle = true;
@@ -1166,7 +1238,8 @@
   }
 
   function drawFloatingGardens(time) {
-    if (state.level === 2) drawPlatformLinks();
+    if (state.level >= 2) drawPlatformLinks();
+    if (state.level === 3) drawGyroscopeLinks();
     GARDEN_LAYOUT.forEach((garden, index) => {
       const bob = Math.sin(time * 0.7 + garden.float) * 2.5;
       const y = garden.y + bob;
@@ -1180,7 +1253,7 @@
       drawFloatingIsland(garden.x, y, garden.width, garden.depth, garden.wood, garden.float);
       drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette, index === 1 ? state.prunedTips : 0);
       if (state.level === 1 && index === 1) drawGimbalArray(garden.treeX, y - 66);
-      if (state.level === 2) drawGyroscopeNode(garden.treeX, y - 66, index);
+      if (state.level >= 2) drawGyroscopeNode(garden.treeX, y - 66, index);
       drawStone(garden.x + garden.width * 0.18, y + 3, 13, "#a9a58a");
       drawStone(garden.x + garden.width * 0.82, y + 2, 10, "#898d77");
       drawGrassTuft(garden.x + garden.width * 0.36, y + 2, 0.8);
@@ -1233,6 +1306,29 @@
     });
   }
 
+  function drawGyroscopeLinks() {
+    PLATFORM_LINKS.forEach((link, index) => {
+      const startY = platformTopAt(link.leftPlatform, link.startX) - 66;
+      const endY = platformTopAt(link.rightPlatform, link.endX) - 66;
+      ctx.save();
+      ctx.strokeStyle = index === 0 ? "rgba(201, 231, 154, .8)" : "rgba(145, 210, 195, .8)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 5]);
+      ctx.lineDashOffset = -state.elapsed * 18;
+      ctx.beginPath();
+      ctx.moveTo(link.startX, startY);
+      ctx.lineTo(link.endX, endY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#e4f2b4";
+      ctx.beginPath();
+      ctx.arc(link.startX, startY, 2.5, 0, Math.PI * 2);
+      ctx.arc(link.endX, endY, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
   function drawGyroscopeNode(x, y, index) {
     const colors = ["#d7d99a", "#88c4aa", "#9bb9dc"];
     const selected = state.selectedRing === index;
@@ -1242,6 +1338,23 @@
 
     ctx.save();
     ctx.translate(x, y);
+    if (state.level === 3) {
+      ctx.save();
+      ctx.rotate(Math.PI / 3 + Math.sin(state.renderTime * 0.8 + index) * 0.08);
+      ctx.globalAlpha = powered || selected ? 0.75 : 0.42;
+      ctx.strokeStyle = locked ? "#a9b5ff" : colors[index];
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 19, 32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(-Math.PI / 2);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 34, 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     ctx.rotate(state.ringAngles[index]);
     ctx.globalAlpha = selected || powered ? 1 : 0.72;
     ctx.strokeStyle = locked ? "#a9b5ff" : selected ? "#eaffb5" : colors[index];
@@ -1566,7 +1679,7 @@
 
   function drawSwitches(time) {
     const nearby = state.mode === "running" ? findNearbySwitch() : null;
-    const nodePrefix = state.level === 1 ? "R" : "N";
+    const nodePrefix = state.level === 1 ? "R" : state.level === 3 ? "A" : "N";
     state.switches.forEach((gardenSwitch, index) => {
       const x = gardenSwitch.x;
       const active = gardenSwitch.active;
@@ -1626,7 +1739,7 @@
           ? "EMP LOCK"
           : warned
             ? `EMP IN ${Math.ceil(state.empWarningTimer)}`
-            : `E  ${state.level === 1 ? "RING" : "NODE"} ${index + 1} ${active ? "OFF" : "ON"}`;
+            : `E  ${getDeviceName()} ${index + 1} ${active ? "OFF" : "ON"}`;
         ctx.fillText(prompt, x, FLOOR - 50);
       }
     });
@@ -1721,6 +1834,10 @@
       drawBranchKnot(obstacle);
       return;
     }
+    if (obstacle.type === "branchTangle") {
+      drawBranchTangle(obstacle);
+      return;
+    }
 
     ctx.save();
     ctx.translate(obstacle.x + obstacle.size / 2, obstacle.y + obstacle.size / 2);
@@ -1803,6 +1920,64 @@
     drawLeaf(size * 0.31, -size * 0.55, 0.68, "#91bc69");
     drawLeaf(-size * 0.47, -size * 0.22, -0.9, "#b8d77d");
     drawLeaf(size * 0.47, -size * 0.25, 0.9, "#b8d77d");
+    ctx.restore();
+  }
+
+  function drawBranchTangle(obstacle) {
+    const size = obstacle.size;
+    const growthScale = 0.46 + obstacle.growth * 0.54;
+    const sway = Math.sin(obstacle.phase + state.elapsed * 3.8) * 0.055;
+    ctx.save();
+    ctx.translate(obstacle.x + size / 2, obstacle.y + size / 2);
+    ctx.rotate(obstacle.rotation + sway);
+    ctx.scale(growthScale, growthScale);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.fillStyle = "rgba(25, 34, 24, .42)";
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.38, size * 0.48, size * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#49392b";
+    ctx.lineWidth = size * 0.13;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.43, size * 0.33);
+    ctx.bezierCurveTo(-size * 0.17, size * 0.12, -size * 0.37, -size * 0.12, -size * 0.31, -size * 0.53);
+    ctx.moveTo(size * 0.43, size * 0.33);
+    ctx.bezierCurveTo(size * 0.17, size * 0.12, size * 0.37, -size * 0.12, size * 0.31, -size * 0.53);
+    ctx.moveTo(-size * 0.47, -size * 0.3);
+    ctx.bezierCurveTo(-size * 0.1, size * 0.1, size * 0.13, size * 0.14, size * 0.48, -size * 0.28);
+    ctx.moveTo(size * 0.47, -size * 0.35);
+    ctx.bezierCurveTo(size * 0.15, -size * 0.05, -size * 0.13, size * 0.1, -size * 0.47, -size * 0.21);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#8c6544";
+    ctx.lineWidth = size * 0.075;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.31, -size * 0.42);
+    ctx.quadraticCurveTo(-size * 0.02, -size * 0.28, size * 0.38, -size * 0.5);
+    ctx.moveTo(size * 0.31, -size * 0.42);
+    ctx.quadraticCurveTo(size * 0.02, -size * 0.17, -size * 0.4, -size * 0.48);
+    ctx.moveTo(-size * 0.4, size * 0.16);
+    ctx.quadraticCurveTo(-size * 0.08, size * 0.02, size * 0.41, size * 0.22);
+    ctx.stroke();
+
+    ctx.fillStyle = "#b68b5f";
+    [[-0.42, -0.3], [0.42, -0.32], [-0.39, 0.17], [0.4, 0.19], [-0.02, -0.1]].forEach(([x, y], index) => {
+      const direction = index % 2 === 0 ? -1 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x * size, y * size);
+      ctx.lineTo(x * size + direction * 8, y * size - 11);
+      ctx.lineTo(x * size + direction * 4, y * size + 2);
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    drawLeaf(-size * 0.31, -size * 0.54, -0.65, "#a9cf72");
+    drawLeaf(size * 0.31, -size * 0.54, 0.68, "#91bc69");
+    drawLeaf(size * 0.39, -size * 0.5, 0.9, "#b8d77d");
+    drawLeaf(-size * 0.4, -size * 0.48, -0.9, "#b8d77d");
     ctx.restore();
   }
 

@@ -391,13 +391,14 @@ kbd {
   .hud-emp-state { font-size: clamp(7px, 2.4vw, 10px); }
   .run-hud-subline small, .run-hud-objective-label { font-size: 5px; }
   .screen { background: linear-gradient(90deg, rgba(11, 25, 21, .78), rgba(11, 25, 21, .32) 80%); }
-  .screen-card { padding-left: 5%; }
-  .screen-card h2 { margin: 8px 0 6px; font-size: clamp(30px, 8vw, 36px); }
-  .screen-card p:not(.screen-note) { max-width: 300px; margin-bottom: 12px; font-size: 10px; line-height: 1.35; }
+  .screen-card { padding: 2px 0 2px 5%; }
+  .screen-card h2 { margin: 5px 0 4px; font-size: clamp(28px, 7vw, 32px); }
+  .screen-card p:not(.screen-note) { max-width: 300px; margin-bottom: 8px; font-size: 9px; line-height: 1.2; }
+  .level-toggle { gap: 8px; margin: -6px 0 9px; padding: 5px 8px; font-size: 7px; }
   .screen-note { display: none; }
   .jolt-notice { top: 61px; }
   .emp-notice { top: 109px; padding: 7px 10px; }
-  .play-button { padding: 10px 12px; }
+  .play-button { gap: 18px; padding: 8px 10px; font-size: 9px; }
   .controls { justify-content: center; flex-wrap: wrap; gap: 6px 9px; }
   .footer-label, .footer-motto { display: none; }
   .game-footer { min-height: 70px; justify-content: center; padding: 6px 0; }
