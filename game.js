@@ -246,59 +246,53 @@
 
   function drawBackground(time) {
     const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    sky.addColorStop(0, "#183a35");
-    sky.addColorStop(0.58, "#31564a");
-    sky.addColorStop(1, "#243f35");
+    sky.addColorStop(0, "#173d38");
+    sky.addColorStop(0.54, "#416c58");
+    sky.addColorStop(1, "#607951");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    const glow = ctx.createRadialGradient(690, 128, 10, 690, 128, 260);
-    glow.addColorStop(0, "rgba(201, 231, 139, .19)");
+    const glow = ctx.createRadialGradient(720, 120, 10, 720, 120, 310);
+    glow.addColorStop(0, "rgba(225, 238, 167, .25)");
     glow.addColorStop(1, "rgba(201, 231, 139, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(380, 0, 580, 390);
+    ctx.fillRect(360, 0, 600, 390);
 
-    ctx.fillStyle = "rgba(203, 229, 174, .74)";
+    ctx.fillStyle = "rgba(225, 239, 177, .84)";
     ctx.beginPath();
-    ctx.arc(700, 112, 31, 0, Math.PI * 2);
+    ctx.arc(720, 113, 29, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(238, 246, 207, .52)";
+    ctx.fillStyle = "rgba(251, 250, 210, .57)";
     ctx.beginPath();
-    ctx.arc(689, 103, 8, 0, Math.PI * 2);
+    ctx.arc(710, 105, 7, 0, Math.PI * 2);
     ctx.fill();
 
     state.scenery.forEach((star) => {
-      const opacity = 0.18 + (Math.sin(time * 1.2 + star.phase) + 1) * 0.18;
-      ctx.fillStyle = `rgba(222, 239, 192, ${opacity})`;
+      const opacity = 0.12 + (Math.sin(time * 0.8 + star.phase) + 1) * 0.13;
+      ctx.fillStyle = `rgba(239, 247, 204, ${opacity})`;
       ctx.beginPath();
       ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    drawHill("#284a3e", 344, 36, 0.004, time * 10);
-    drawHill("#203e34", 391, 48, 0.006, -time * 15);
-
-    ctx.fillStyle = "rgba(207, 238, 184, .045)";
-    for (let x = 0; x < WIDTH; x += 48) {
-      ctx.fillRect(x, 0, 1, FLOOR);
-    }
-    ctx.fillStyle = "rgba(207, 238, 184, .035)";
-    for (let y = 44; y < FLOOR; y += 44) {
-      ctx.fillRect(0, y, WIDTH, 1);
-    }
+    drawMist(time, 263, 0.09);
+    drawHill("#52775a", 349, 30, 0.004, time * 7);
+    drawHill("#395b47", 397, 43, 0.006, -time * 11);
+    drawFloatingGardens(time);
 
     const ground = ctx.createLinearGradient(0, FLOOR, 0, HEIGHT);
-    ground.addColorStop(0, "#38553a");
-    ground.addColorStop(1, "#20372e");
+    ground.addColorStop(0, "#527443");
+    ground.addColorStop(1, "#294739");
     ctx.fillStyle = ground;
     ctx.fillRect(0, FLOOR, WIDTH, HEIGHT - FLOOR);
-    ctx.fillStyle = "#81995a";
+    ctx.fillStyle = "#b0c779";
     ctx.fillRect(0, FLOOR, WIDTH, 3);
-    ctx.fillStyle = "rgba(202, 233, 142, .36)";
+    ctx.fillStyle = "rgba(205, 233, 155, .39)";
     for (let x = 0; x < WIDTH; x += 29) {
       const offset = (time * 42) % 29;
       ctx.fillRect((x - offset + WIDTH) % WIDTH, FLOOR + 18 + (x % 3) * 10, 10, 2);
     }
+    drawGroundDetails(time);
   }
 
   function drawHill(color, baseY, amplitude, frequency, offset) {
@@ -314,6 +308,244 @@
     ctx.lineTo(0, FLOOR);
     ctx.closePath();
     ctx.fill();
+  }
+
+  function drawMist(time, y, opacity) {
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = "#d8e6bf";
+    for (let i = 0; i < 5; i += 1) {
+      const x = ((i * 238 + time * (8 + i)) % (WIDTH + 220)) - 110;
+      const driftY = y + Math.sin(time * 0.22 + i * 2) * 10;
+      ctx.beginPath();
+      ctx.ellipse(x, driftY, 104, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 62, driftY + 3, 73, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawFloatingGardens(time) {
+    const gardens = [
+      { x: 42, y: 306, width: 248, depth: 51, float: 0.7, treeX: 153, scale: 0.89, wood: false, palette: ["#6e9a58", "#82aa61", "#91b36a"] },
+      { x: 355, y: 253, width: 206, depth: 43, float: 1.8, treeX: 454, scale: 0.73, wood: true, palette: ["#76965a", "#8cab64", "#9ab970"] },
+      { x: 665, y: 313, width: 263, depth: 49, float: 2.6, treeX: 794, scale: 1, wood: true, palette: ["#658f55", "#7da45e", "#8eb16a"] }
+    ];
+
+    gardens.forEach((garden) => {
+      const bob = Math.sin(time * 0.7 + garden.float) * 2.5;
+      const y = garden.y + bob;
+      drawFloatingIsland(garden.x, y, garden.width, garden.depth, garden.wood, garden.float);
+      drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette);
+      drawStone(garden.x + garden.width * 0.18, y + 3, 13, "#a9a58a");
+      drawStone(garden.x + garden.width * 0.82, y + 2, 10, "#898d77");
+      drawGrassTuft(garden.x + garden.width * 0.36, y + 2, 0.8);
+      drawGrassTuft(garden.x + garden.width * 0.68, y + 3, 0.65);
+    });
+
+    drawFloatingPebble(318, 342 + Math.sin(time * 0.9) * 4, 17);
+    drawFloatingPebble(614, 220 + Math.sin(time * 0.8 + 1) * 5, 12);
+  }
+
+  function drawFloatingIsland(x, y, width, depth, wooden, phase) {
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 38, 29, .23)";
+    ctx.beginPath();
+    ctx.ellipse(x + width / 2, y + depth + 12, width * 0.42, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#745f47";
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + 8);
+    ctx.bezierCurveTo(x + width * 0.2, y - 1, x + width * 0.78, y + 1, x + width - 3, y + 7);
+    ctx.lineTo(x + width - 13, y + depth * 0.52);
+    ctx.quadraticCurveTo(x + width * 0.74, y + depth * 0.8, x + width * 0.52, y + depth);
+    ctx.quadraticCurveTo(x + width * 0.31, y + depth * 0.85, x + 17, y + depth * 0.58);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#89724e";
+    ctx.beginPath();
+    ctx.moveTo(x + 18, y + depth * 0.56);
+    ctx.quadraticCurveTo(x + width * 0.48, y + depth * 0.77, x + width - 17, y + depth * 0.49);
+    ctx.lineTo(x + width - 21, y + depth * 0.69);
+    ctx.quadraticCurveTo(x + width * 0.53, y + depth * 0.92, x + 24, y + depth * 0.71);
+    ctx.closePath();
+    ctx.fill();
+
+    if (wooden) {
+      ctx.strokeStyle = "#a47d4f";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x + 16, y + 15);
+      ctx.lineTo(x + width - 16, y + 15);
+      ctx.stroke();
+      ctx.strokeStyle = "#684e38";
+      ctx.lineWidth = 3;
+      for (let plank = 0; plank < 5; plank += 1) {
+        const plankX = x + 31 + plank * ((width - 62) / 4);
+        ctx.beginPath();
+        ctx.moveTo(plankX, y + 15);
+        ctx.lineTo(plankX + 1, y + depth * 0.52);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(222, 188, 123, .58)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 20, y + 13);
+      ctx.lineTo(x + width - 20, y + 13);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#729658";
+    ctx.beginPath();
+    ctx.moveTo(x, y + 6);
+    ctx.bezierCurveTo(x + width * 0.2, y - 1, x + width * 0.78, y - 1, x + width, y + 6);
+    ctx.quadraticCurveTo(x + width * 0.8, y + 13, x + width * 0.52, y + 10);
+    ctx.quadraticCurveTo(x + width * 0.21, y + 14, x, y + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#a8c77a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 14, y + 5);
+    ctx.quadraticCurveTo(x + width * 0.46, y - 1, x + width - 15, y + 5);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(179, 207, 123, .88)";
+    ctx.lineWidth = 1.5;
+    for (let tuft = 0; tuft < 8; tuft += 1) {
+      const tuftX = x + 20 + tuft * ((width - 40) / 7);
+      const tuftY = y + 4 + Math.sin(tuft * 4 + phase) * 2;
+      ctx.beginPath();
+      ctx.moveTo(tuftX, tuftY + 2);
+      ctx.quadraticCurveTo(tuftX - 3, tuftY - 5, tuftX - 5, tuftY - 7);
+      ctx.moveTo(tuftX + 1, tuftY + 1);
+      ctx.quadraticCurveTo(tuftX + 5, tuftY - 4, tuftX + 6, tuftY - 6);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "rgba(99, 126, 73, .85)";
+    ctx.lineWidth = 2;
+    for (let vine = 0; vine < 3; vine += 1) {
+      const vineX = x + width * (0.25 + vine * 0.25);
+      const vineLength = 12 + ((vine * 13 + Math.floor(phase * 10)) % 15);
+      ctx.beginPath();
+      ctx.moveTo(vineX, y + depth * 0.7);
+      ctx.quadraticCurveTo(vineX + Math.sin(phase + vine) * 6, y + depth + 3, vineX - 3, y + depth + vineLength);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawMiniTree(x, groundY, scale, palette) {
+    ctx.save();
+    ctx.translate(x, groundY);
+    ctx.scale(scale, scale);
+    ctx.lineCap = "round";
+
+    ctx.strokeStyle = "#684e3a";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, 1);
+    ctx.bezierCurveTo(-8, -16, 8, -31, -2, -49);
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-2, -27);
+    ctx.quadraticCurveTo(-19, -39, -25, -51);
+    ctx.moveTo(0, -38);
+    ctx.quadraticCurveTo(17, -45, 22, -58);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(213, 176, 112, .72)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-1, -6);
+    ctx.quadraticCurveTo(-4, -26, 0, -43);
+    ctx.stroke();
+
+    const leaves = [
+      [-26, -54, 19, 12, palette[0]],
+      [-12, -68, 23, 15, palette[1]],
+      [12, -70, 24, 15, palette[2]],
+      [28, -55, 18, 12, palette[1]],
+      [2, -54, 25, 13, palette[0]]
+    ];
+    leaves.forEach(([leafX, leafY, width, height, color]) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(leafX, leafY, width, height, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.fillStyle = "rgba(207, 231, 152, .55)";
+    ctx.beginPath();
+    ctx.ellipse(-16, -69, 8, 4, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(8, -74, 9, 4, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawStone(x, y, size, color) {
+    ctx.save();
+    ctx.fillStyle = "rgba(27, 44, 34, .24)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + size * 0.43, size * 1.05, size * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - size, y);
+    ctx.quadraticCurveTo(x - size * 0.75, y - size * 0.9, x, y - size * 0.8);
+    ctx.quadraticCurveTo(x + size * 0.95, y - size * 0.7, x + size, y);
+    ctx.quadraticCurveTo(x + size * 0.5, y + size * 0.46, x - size * 0.55, y + size * 0.38);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(237, 228, 185, .3)";
+    ctx.beginPath();
+    ctx.ellipse(x - size * 0.28, y - size * 0.34, size * 0.24, size * 0.1, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawFloatingPebble(x, y, size) {
+    drawStone(x, y, size, "#8d9179");
+    drawStone(x + size * 1.2, y + size * 0.2, size * 0.56, "#aa9d7d");
+  }
+
+  function drawGrassTuft(x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = "#b5ce78";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 1);
+    ctx.quadraticCurveTo(-8, -8, -10, -13);
+    ctx.moveTo(0, 1);
+    ctx.quadraticCurveTo(-1, -10, 2, -16);
+    ctx.moveTo(1, 1);
+    ctx.quadraticCurveTo(9, -7, 11, -12);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGroundDetails(time) {
+    for (let i = 0; i < 15; i += 1) {
+      const x = ((i * 79 + time * 22) % (WIDTH + 30)) - 15;
+      const height = 5 + (i % 3) * 2;
+      ctx.strokeStyle = i % 2 ? "rgba(174, 202, 119, .56)" : "rgba(130, 171, 100, .66)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, FLOOR + 2);
+      ctx.quadraticCurveTo(x - 3, FLOOR - height, x - 5, FLOOR - height - 2);
+      ctx.moveTo(x + 2, FLOOR + 2);
+      ctx.quadraticCurveTo(x + 5, FLOOR - height + 1, x + 7, FLOOR - height - 1);
+      ctx.stroke();
+    }
+    drawStone(67, FLOOR + 1, 15, "#89917a");
+    drawStone(889, FLOOR + 1, 19, "#8d947c");
+    drawStone(917, FLOOR + 3, 9, "#a7a184");
   }
 
   function drawPlayer(time) {
