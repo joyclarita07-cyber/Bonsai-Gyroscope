@@ -28,6 +28,8 @@
   const balanceMeterFill = document.getElementById("balance-meter-fill");
   const balanceFeedback = document.getElementById("balance-feedback");
   const stabilizeButton = document.getElementById("stabilize-button");
+  const joltNotice = document.getElementById("jolt-notice");
+  const canvasWrap = document.querySelector(".canvas-wrap");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
@@ -55,6 +57,8 @@
     best: loadBest(),
     elapsed: 0,
     spawnClock: 0,
+    joltClock: 2.2,
+    joltTimer: 0,
     invulnerable: 0,
     sound: false,
     audio: null,
@@ -78,6 +82,7 @@
     obstacles: [],
     dew: [],
     particles: [],
+    joltEffects: [],
     scenery: []
   };
   bestDisplay.textContent = formatScore(state.best);
@@ -117,10 +122,16 @@
     state.score = 0;
     state.elapsed = 0;
     state.spawnClock = 0.8;
+    state.joltClock = 2.2;
+    state.joltTimer = 0;
     state.invulnerable = 0;
     state.obstacles = [];
     state.dew = [];
     state.particles = [];
+    state.joltEffects = [];
+    joltNotice.hidden = true;
+    joltNotice.classList.remove("is-entering");
+    canvasWrap.classList.remove("is-jolting");
     state.switches = createSwitches();
     state.switchMessage = "";
     state.switchMessageTimer = 0;
@@ -147,6 +158,8 @@
 
   function showGameOver() {
     state.mode = "gameover";
+    joltNotice.hidden = true;
+    canvasWrap.classList.remove("is-jolting");
     screenKicker.textContent = "A LOVELY LITTLE RUN";
     screenTitle.innerHTML = `Grove<br><span>resting.</span>`;
     screenCopy.innerHTML = `You gathered <strong>${formatScore(state.score)}</strong> dew drops.<br>Every little bit of growing counts.`;
@@ -377,6 +390,36 @@
     state.platforms[index].angularVelocity += leverage * Math.min(2.2, impactSpeed / 220);
   }
 
+  function triggerExternalJolt() {
+    const targetIndex = Math.floor(Math.random() * state.platforms.length);
+    const direction = Math.random() < 0.5 ? -1 : 1;
+    const intensity = 2.3 + Math.random() * 0.8;
+    const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const mitigation = stabilizing ? 0.48 : 1;
+
+    state.platforms.forEach((platform, index) => {
+      const distance = Math.abs(index - targetIndex);
+      const share = index === targetIndex ? 1 : 0.2 / distance;
+      platform.angularVelocity += direction * intensity * share * mitigation;
+    });
+
+    const garden = GARDEN_LAYOUT[targetIndex];
+    const x = garden.x + garden.width / 2;
+    const y = garden.y + garden.depth / 2;
+    state.joltEffects.push({ targetIndex, age: 0 });
+    addParticle(x, y, "#f2c77f", 18, 145);
+    playTone(245, 0.12);
+
+    state.joltTimer = 1.65;
+    joltNotice.hidden = false;
+    joltNotice.classList.remove("is-entering");
+    void joltNotice.offsetWidth;
+    joltNotice.classList.add("is-entering");
+    canvasWrap.classList.remove("is-jolting");
+    void canvasWrap.offsetWidth;
+    canvasWrap.classList.add("is-jolting");
+  }
+
   function updatePlatformHud() {
     const active = state.mode === "running" || state.mode === "paused";
     balanceHud.hidden = !active;
@@ -389,7 +432,10 @@
     const degrees = Math.round(platform.angle * 180 / Math.PI);
     const angleText = `${degrees >= 0 ? "+" : ""}${degrees}°`;
     const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
-    const feedback = stabilizing ? "STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
+    const jolted = state.mode === "running" && state.joltTimer > 0;
+    const feedback = jolted
+      ? stabilizing ? "STEADYING JOLT" : "JOLT! HOLD SHIFT"
+      : stabilizing ? "STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
 
     if (balanceAngle.textContent !== angleText) balanceAngle.textContent = angleText;
     if (balanceMeterFill.style.width !== `${stability}%`) balanceMeterFill.style.width = `${stability}%`;
@@ -476,6 +522,14 @@
   function update(dt) {
     if (state.mode !== "running") return;
     state.elapsed += dt;
+    state.joltTimer = Math.max(0, state.joltTimer - dt);
+    state.joltClock -= dt;
+    if (state.joltClock <= 0) {
+      triggerExternalJolt();
+      state.joltClock = 6.5 + Math.random() * 3;
+    }
+    state.joltEffects.forEach((effect) => { effect.age += dt; });
+    state.joltEffects = state.joltEffects.filter((effect) => effect.age < 1.2);
     state.invulnerable = Math.max(0, state.invulnerable - dt);
     state.switchMessageTimer = Math.max(0, state.switchMessageTimer - dt);
     state.gyroMessageTimer = Math.max(0, state.gyroMessageTimer - dt);
@@ -662,6 +716,31 @@
 
     drawFloatingPebble(318, 342 + Math.sin(time * 0.9) * 4, 17);
     drawFloatingPebble(614, 220 + Math.sin(time * 0.8 + 1) * 5, 12);
+  }
+
+  function drawJoltEffects(time) {
+    state.joltEffects.forEach((effect) => {
+      const garden = GARDEN_LAYOUT[effect.targetIndex];
+      const platform = state.platforms[effect.targetIndex];
+      const progress = effect.age / 1.2;
+      const bob = Math.sin(time * 0.7 + garden.float) * 2.5;
+      const pivotX = garden.x + garden.width / 2;
+      const pivotY = garden.y + bob + garden.depth * 0.5;
+
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(platform.angle);
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = progress < 0.35 ? "#ffe0a6" : "#c8dca0";
+      ctx.lineWidth = 2.5 * (1 - progress * 0.45);
+      for (let ring = 0; ring < 3; ring += 1) {
+        const expansion = progress * 88 + ring * 18;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 22 + expansion, 8 + expansion * 0.19, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
   }
 
   function drawGardenGlow(x, y) {
@@ -1128,6 +1207,7 @@
 
   function render(time) {
     drawBackground(time);
+    drawJoltEffects(time);
     drawSwitches(time);
     state.dew.forEach((drop) => drawDew(drop, time));
     state.obstacles.forEach(drawObstacle);
@@ -1136,6 +1216,7 @@
     updateInteractButton();
     updateCanopyHud();
     updatePlatformHud();
+    joltNotice.hidden = state.mode !== "running" || state.joltTimer <= 0;
     jumpButton.hidden = state.mode !== "running";
     if (state.mode === "title") drawDemoDew(time);
   }

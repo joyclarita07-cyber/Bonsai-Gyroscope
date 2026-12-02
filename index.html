@@ -44,13 +44,13 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move left and right, jump, press E near switches, rotate the canopy gyroscope with J and L, prune with K when aligned, and hold Shift to stabilize tilting platforms. Tilt controls are optional.">
+          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move left and right, jump, press E near switches, rotate the canopy gyroscope with J and L, prune with K when aligned, and hold Shift to stabilize tilting platforms and steady sudden jolts. Tilt controls are optional.">
           </canvas>
           <div class="screen" id="screen">
             <div class="screen-card">
               <span class="screen-kicker" id="screen-kicker">A LITTLE ROOM TO GROW</span>
               <h2 id="screen-title">Find your<br><span>groove.</span></h2>
-              <p id="screen-copy">Gather dew, dodge tumbleweeds, wake switches.<br>J/L rotate · K prune · hold Shift to steady.</p>
+              <p id="screen-copy">Gather dew, dodge tumbleweeds, wake switches.<br>J/L rotate · K prune · Shift steadies jolts.</p>
               <button class="play-button" id="play-button" type="button">LET'S PLAY <span aria-hidden="true">↗</span></button>
               <p class="screen-note" id="screen-note">NO RUSH. JUST ONE MORE ROUND.</p>
             </div>
@@ -66,6 +66,10 @@
               <span class="balance-meter-fill" id="balance-meter-fill"></span>
             </div>
             <div class="balance-hud-feedback" id="balance-feedback">HOLD SHIFT TO STEADY</div>
+          </div>
+          <div class="jolt-notice" id="jolt-notice" role="status" aria-live="polite" hidden>
+            <span class="jolt-mark" aria-hidden="true">✦</span>
+            <span><strong>WIND JOLT</strong><small>HOLD SHIFT TO STEADY</small></span>
           </div>
           <button class="interact-button" id="interact-button" type="button" hidden>WAKE TERRACE <kbd>E</kbd></button>
           <button class="jump-button" id="jump-button" type="button" aria-label="Jump" hidden>JUMP <span aria-hidden="true">↑</span></button>
