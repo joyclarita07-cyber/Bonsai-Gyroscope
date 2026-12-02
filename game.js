@@ -23,6 +23,9 @@
   const canopyHudLabel = document.getElementById("canopy-hud-label");
   const canopyAngleDisplay = document.getElementById("canopy-angle");
   const canopyFeedback = document.getElementById("canopy-feedback");
+  const levelToggleButton = document.getElementById("level-toggle");
+  const levelToggleLabel = document.getElementById("level-toggle-label");
+  const canvasLevelLabel = document.getElementById("canvas-level-label");
   const runHud = document.getElementById("run-hud");
   const hudLevel = document.getElementById("hud-level");
   const hudStability = document.getElementById("hud-stability");
@@ -48,25 +51,49 @@
   const GRAVITY = 1550;
   const MAX_PLATFORM_ANGLE = 0.32;
   const JUMP_VELOCITY = -680;
-  const LEVEL_ONE = {
-    number: 1,
-    activePlatformCount: 1,
-    initialSpawnDelay: 9,
-    spawnInterval: 5.2,
-    obstacleSpeed: 175,
-    initialJoltDelay: 9.5,
-    joltInterval: 11,
-    joltIntervalVariation: 4,
-    joltIntensity: 1.25,
-    joltIntensityVariation: 0.45,
-    empInitialDelay: 16,
-    empInterval: 14,
-    empIntervalVariation: 6,
-    branchKnotChance: 0.05
+  const LEVEL_CONFIGS = {
+    1: {
+      number: 1,
+      activePlatformCount: 1,
+      initialSpawnDelay: 9,
+      spawnInterval: 5.2,
+      obstacleSpeed: 175,
+      initialJoltDelay: 9.5,
+      joltInterval: 11,
+      joltIntervalVariation: 4,
+      joltIntensity: 1.25,
+      joltIntensityVariation: 0.45,
+      empInitialDelay: 16,
+      empInterval: 14,
+      empIntervalVariation: 6,
+      branchKnotChance: 0.05
+    },
+    2: {
+      number: 2,
+      activePlatformCount: 3,
+      initialSpawnDelay: 2.4,
+      spawnInterval: 1.8,
+      obstacleSpeed: 270,
+      initialJoltDelay: 5.5,
+      joltInterval: 7,
+      joltIntervalVariation: 2.5,
+      joltIntensity: 2.1,
+      joltIntensityVariation: 0.8,
+      empInitialDelay: 8,
+      empInterval: 8,
+      empIntervalVariation: 2,
+      branchKnotChance: 0.25
+    }
   };
   const keys = new Set();
-  function createSwitches() {
-    return [{ x: 285, active: false }];
+  const SWITCH_LOCATIONS = [285, 570, 835];
+  function createSwitches(levelNumber) {
+    return SWITCH_LOCATIONS.slice(0, LEVEL_CONFIGS[levelNumber].activePlatformCount)
+      .map((x) => ({ x, active: false }));
+  }
+
+  function createRingAngles(levelNumber) {
+    return Array.from({ length: LEVEL_CONFIGS[levelNumber].activePlatformCount }, () => 1.15);
   }
 
   const GARDEN_LAYOUT = [
@@ -75,18 +102,24 @@
     { x: 665, y: 313, width: 263, depth: 49, float: 2.6, treeX: 794, scale: 1, wood: true, palette: ["#658f55", "#7da45e", "#8eb16a"] }
   ];
 
+  const PLATFORM_LINKS = [
+    { leftPlatform: 0, rightPlatform: 1, startX: 286, endX: 361 },
+    { leftPlatform: 1, rightPlatform: 2, startX: 555, endX: 671 }
+  ];
+
   function createPlatforms() {
     return GARDEN_LAYOUT.map(() => ({ angle: 0, angularVelocity: 0 }));
   }
 
   const state = {
     mode: "title",
+    level: 1,
     score: 0,
     best: loadBest(),
     elapsed: 0,
     renderTime: 0,
-    spawnClock: LEVEL_ONE.initialSpawnDelay,
-    joltClock: LEVEL_ONE.initialJoltDelay,
+    spawnClock: LEVEL_CONFIGS[1].initialSpawnDelay,
+    joltClock: LEVEL_CONFIGS[1].initialJoltDelay,
     joltTimer: 0,
     invulnerable: 0,
     sound: false,
@@ -95,7 +128,7 @@
     tilt: 0,
     gammaNeutral: null,
     orientationTimeout: null,
-    switches: createSwitches(),
+    switches: createSwitches(1),
     selectedRing: null,
     lastUsedSwitch: null,
     empClock: null,
@@ -107,7 +140,7 @@
     switchMessageTimer: 0,
     platforms: createPlatforms(),
     touchStabilizing: false,
-    ringAngles: [1.15],
+    ringAngles: createRingAngles(1),
     gyroMessage: "",
     gyroMessageTimer: 0,
     pruneCooldown: 0,
@@ -122,6 +155,64 @@
     scenery: []
   };
   bestDisplay.textContent = formatScore(state.best);
+
+  function getLevelConfig() {
+    return LEVEL_CONFIGS[state.level];
+  }
+
+  function updateLevelIntro() {
+    const advanced = state.level === 2;
+    levelToggleLabel.textContent = advanced ? "LEVEL 02 · ADVANCED" : "LEVEL 01 · BEGINNER";
+    levelToggleButton.setAttribute("aria-pressed", String(advanced));
+    levelToggleButton.setAttribute(
+      "aria-label",
+      `${advanced ? "Level 2 selected. Switch to Level 1" : "Level 1 selected. Switch to Level 2"}`
+    );
+    screenKicker.textContent = advanced ? "LEVEL 02 · THE WINDING GROVE" : "LEVEL 01 · YOUR FIRST GROVE";
+    screenTitle.innerHTML = advanced
+      ? "Balance the<br><span>branches.</span>"
+      : "Find your<br><span>groove.</span>";
+    screenCopy.innerHTML = advanced
+      ? "Cross linked terraces, power three gyro nodes and prune the canopy.<br>EMP pulses lock switches · branch knots grow into your path."
+      : "Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.";
+    screenNote.textContent = advanced
+      ? "THREE NODES · CONNECTED TERRACES · STAY ALERT"
+      : "ONE GYRO RING · ONE TERRACE TO STEADY";
+    playButton.innerHTML = advanced
+      ? `START LEVEL 02 <span aria-hidden="true">↗</span>`
+      : `LET'S PLAY <span aria-hidden="true">↗</span>`;
+    canvasLevelLabel.textContent = advanced ? "GROVE 02" : "GROVE 01";
+    canvas.setAttribute("aria-label", advanced
+      ? "Level 2 game area with three connected floating bonsai terraces, three gyroscope nodes, and three stabilizer switches. Move and jump between terraces. Press E by a switch to power its node and stabilize its platform. Use J and L to align all nodes, then press K near the canopy to prune. Periodic EMP pulses warn before locking the most recently used switch. Overgrowing branch knots and faster hazards block the path. Hold Shift to steady platforms and jolts."
+      : "Level 1 game area with three calm floating bonsai terraces, one balancing platform, one gyroscope ring and one switch, gentle hazards, and occasional wind jolts. Move and jump to explore. Press E by the switch to power the ring and stabilize its terrace. Use J and L to align the ring, then press K near the canopy to prune. EMP warnings appear before a pulse temporarily locks the switch. Hold Shift to steady the platform and incoming jolts. Tilt controls are optional.");
+  }
+
+  function toggleLevel() {
+    if (state.mode === "running" || state.mode === "paused") return;
+    state.level = state.level === 1 ? 2 : 1;
+    state.switches = createSwitches(state.level);
+    state.platforms = createPlatforms();
+    state.ringAngles = createRingAngles(state.level);
+    state.selectedRing = null;
+    state.lastUsedSwitch = null;
+    state.empClock = null;
+    state.empWarningTimer = 0;
+    state.empLockTimer = 0;
+    state.empTargetSwitch = null;
+    state.empLockedSwitch = null;
+    state.obstacles = [];
+    state.dew = [];
+    state.switchMessage = "";
+    state.switchMessageTimer = 0;
+    state.gyroMessage = "";
+    state.gyroMessageTimer = 0;
+    state.canopyFlashTimer = 0;
+    state.joltEffects = [];
+    state.prunedTips = 0;
+    updateLevelIntro();
+  }
+
+  updateLevelIntro();
 
   function loadBest() {
     try {
@@ -154,11 +245,12 @@
   }
 
   function resetGame() {
+    const level = getLevelConfig();
     keys.clear();
     state.score = 0;
     state.elapsed = 0;
-    state.spawnClock = LEVEL_ONE.initialSpawnDelay;
-    state.joltClock = LEVEL_ONE.initialJoltDelay;
+    state.spawnClock = level.initialSpawnDelay;
+    state.joltClock = level.initialJoltDelay;
     state.joltTimer = 0;
     state.invulnerable = 0;
     state.obstacles = [];
@@ -168,7 +260,7 @@
     joltNotice.hidden = true;
     joltNotice.classList.remove("is-entering");
     canvasWrap.classList.remove("is-jolting");
-    state.switches = createSwitches();
+    state.switches = createSwitches(state.level);
     state.selectedRing = null;
     state.lastUsedSwitch = null;
     state.empClock = null;
@@ -182,7 +274,7 @@
     state.switchMessageTimer = 0;
     state.platforms = createPlatforms();
     state.touchStabilizing = false;
-    state.ringAngles = [1.15];
+    state.ringAngles = createRingAngles(state.level);
     state.gyroMessage = "";
     state.gyroMessageTimer = 0;
     state.pruneCooldown = 0;
@@ -317,7 +409,7 @@
     if (!gardenSwitch) return;
     const switchIndex = state.switches.indexOf(gardenSwitch);
     if (state.empLockedSwitch === switchIndex && state.empLockTimer > 0) {
-      state.switchMessage = `RING ${switchIndex + 1} EMP LOCKED`;
+      state.switchMessage = `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} EMP LOCKED`;
       state.switchMessageTimer = 0.8;
       return;
     }
@@ -325,7 +417,7 @@
     gardenSwitch.active = !gardenSwitch.active;
     state.lastUsedSwitch = switchIndex;
     if (state.empClock === null && state.empWarningTimer <= 0 && state.empLockTimer <= 0) {
-      state.empClock = LEVEL_ONE.empInitialDelay;
+      state.empClock = getLevelConfig().empInitialDelay;
     }
     if (state.empWarningTimer > 0) state.empTargetSwitch = switchIndex;
     if (gardenSwitch.active) {
@@ -344,10 +436,10 @@
       scoreDisplay.textContent = formatScore(state.score);
       addParticle(gardenSwitch.x, FLOOR - 19, "#d5f39d", 14, 105);
       playTone(680, 0.11);
-      state.switchMessage = `RING ${switchIndex + 1} ON · PLATFORM STEADY`;
+      state.switchMessage = `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} ON · PLATFORM STEADY`;
     } else {
       playTone(300, 0.09);
-      state.switchMessage = `RING ${switchIndex + 1} OFF`;
+      state.switchMessage = `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} OFF`;
     }
     state.switchMessageTimer = 1.6;
   }
@@ -392,7 +484,8 @@
 
     state.prunedTips += 1;
     state.score += 2;
-    state.platforms[0].angularVelocity += 0.2;
+    const canopyPlatform = state.level === 1 ? 0 : 1;
+    state.platforms[canopyPlatform].angularVelocity += state.level === 1 ? 0.2 : 0.45;
     scoreDisplay.textContent = formatScore(state.score);
     state.gyroMessage = "CANOPY PRUNED  +2";
     state.gyroMessageTimer = 1.5;
@@ -409,8 +502,10 @@
 
     const selectedRing = state.selectedRing;
     canopyHudLabel.textContent = selectedRing === null
-      ? "CANOPY GYRO · OFF"
-      : `CANOPY GYRO · RING ${selectedRing + 1}`;
+      ? state.level === 1 ? "CANOPY GYRO · OFF" : "GYRO NODES · OFF"
+      : state.level === 1
+        ? `CANOPY GYRO · RING ${selectedRing + 1}`
+        : `GYRO NODE ${selectedRing + 1} OF ${state.ringAngles.length}`;
     const angle = selectedRing === null ? null : state.ringAngles[selectedRing];
     const degrees = angle === null
       ? null
@@ -421,11 +516,15 @@
     if (state.gyroMessageTimer > 0) {
       feedback = state.gyroMessage;
     } else if (selectedRing === null) {
-      feedback = "E AT THE SWITCH TO POWER THE RING";
+      feedback = state.level === 1
+        ? "E AT THE SWITCH TO POWER THE RING"
+        : "E AT A SWITCH TO POWER A NODE";
     } else if (canopyAligned()) {
-      feedback = playerTouchesCanopy() ? "RING ALIGNED · PRESS K" : "JUMP TO CANOPY · PRESS K";
+      feedback = playerTouchesCanopy()
+        ? state.level === 1 ? "RING ALIGNED · PRESS K" : "ALL NODES ALIGNED · PRESS K"
+        : "JUMP TO CANOPY · PRESS K";
     } else {
-      feedback = `RING ${selectedRing + 1} POWERED · J/L ROTATE`;
+      feedback = `${state.level === 1 ? "RING" : "NODE"} ${selectedRing + 1} POWERED · J/L ROTATE`;
     }
     if (canopyFeedback.textContent !== feedback) canopyFeedback.textContent = feedback;
   }
@@ -465,6 +564,13 @@
   }
 
   function platformTopAt(index, worldX) {
+    if (index >= GARDEN_LAYOUT.length) {
+      const link = PLATFORM_LINKS[index - GARDEN_LAYOUT.length];
+      const progress = Math.max(0, Math.min(1, (worldX - link.startX) / (link.endX - link.startX)));
+      const leftY = platformTopAt(link.leftPlatform, link.startX);
+      const rightY = platformTopAt(link.rightPlatform, link.endX);
+      return leftY + (rightY - leftY) * progress;
+    }
     const garden = GARDEN_LAYOUT[index];
     const platform = state.platforms[index];
     const bob = Math.sin(state.renderTime * 0.7 + garden.float) * 2.5;
@@ -501,7 +607,59 @@
       }
     });
 
+    if (state.level === 2) {
+      PLATFORM_LINKS.forEach((link, linkIndex) => {
+        const index = GARDEN_LAYOUT.length + linkIndex;
+        const horizontalOverlap = playerBox.x + playerBox.width > link.startX &&
+          playerBox.x < link.endX;
+        if (!horizontalOverlap) return;
+
+        const surfaceY = platformTopAt(index, playerCenter);
+        const crossedTop = previousBottom <= surfaceY && currentBottom >= surfaceY;
+        const stayedOnTop = previousPlatform === index &&
+          previousBottom >= surfaceY - 12 && previousBottom <= surfaceY + 12 &&
+          currentBottom >= surfaceY - 14;
+        if ((crossedTop || stayedOnTop) && (landing === null || surfaceY < landing.surfaceY)) {
+          landing = { index, surfaceY };
+        }
+      });
+    }
+
     return landing;
+  }
+
+  function findPlatformLinkWalkSupport(previousX, previousBottom, previousPlatform, nextX, dt) {
+    if (state.level !== 2 || previousPlatform === null) return null;
+    const player = state.player;
+    const previousCenter = previousX + player.width / 2;
+    const nextCenter = nextX + player.width / 2;
+
+    for (let linkIndex = 0; linkIndex < PLATFORM_LINKS.length; linkIndex += 1) {
+      const link = PLATFORM_LINKS[linkIndex];
+      const linkPlatformIndex = GARDEN_LAYOUT.length + linkIndex;
+      const onLink = previousPlatform === linkPlatformIndex;
+      const enteringFromLeft = previousPlatform === link.leftPlatform &&
+        previousCenter <= link.startX + player.width / 2 && nextCenter >= link.startX;
+      const enteringFromRight = previousPlatform === link.rightPlatform &&
+        previousCenter >= link.endX - player.width / 2 && nextCenter <= link.endX;
+      if (!onLink && !enteringFromLeft && !enteringFromRight) continue;
+      if (nextCenter < link.startX || nextCenter > link.endX) continue;
+
+      const previousSurfaceY = platformTopAt(previousPlatform, previousCenter);
+      const nextSurfaceY = platformTopAt(linkPlatformIndex, nextCenter);
+      const slope = Math.abs(
+        platformTopAt(link.rightPlatform, link.endX) -
+        platformTopAt(link.leftPlatform, link.startX)
+      ) / (link.endX - link.startX);
+      const maximumStep = slope * Math.abs(nextCenter - previousCenter) + 24;
+      const frameAllowance = 1550 * dt * dt;
+      if (Math.abs(previousBottom - previousSurfaceY) > 12 + frameAllowance ||
+        Math.abs(nextSurfaceY - previousSurfaceY) > maximumStep) continue;
+
+      return { index: linkPlatformIndex, surfaceY: nextSurfaceY };
+    }
+
+    return null;
   }
 
   function platformStability(platform) {
@@ -513,8 +671,9 @@
   function updatePlatformBalance(dt, direction) {
     const manuallyStabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
     const playerCenter = state.player.x + state.player.width / 2;
+    const activePlatformCount = getLevelConfig().activePlatformCount;
     state.platforms.forEach((platform, index) => {
-      if (index >= LEVEL_ONE.activePlatformCount) {
+      if (index >= activePlatformCount) {
         platform.angle = 0;
         platform.angularVelocity = 0;
         return;
@@ -542,7 +701,7 @@
 
   function applyLandingForce(worldX, impactSpeed) {
     const index = nearestPlatformIndex(worldX);
-    if (index >= LEVEL_ONE.activePlatformCount) return;
+    if (index >= getLevelConfig().activePlatformCount) return;
     const garden = GARDEN_LAYOUT[index];
     const center = garden.x + garden.width / 2;
     const leverage = Math.max(-1, Math.min(1, (worldX - center) / (garden.width / 2)));
@@ -551,13 +710,14 @@
   }
 
   function triggerExternalJolt() {
-    const targetIndex = Math.floor(Math.random() * LEVEL_ONE.activePlatformCount);
+    const level = getLevelConfig();
+    const targetIndex = Math.floor(Math.random() * level.activePlatformCount);
     const direction = Math.random() < 0.5 ? -1 : 1;
-    const intensity = LEVEL_ONE.joltIntensity + Math.random() * LEVEL_ONE.joltIntensityVariation;
+    const intensity = level.joltIntensity + Math.random() * level.joltIntensityVariation;
     const manuallyStabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
 
     state.platforms.forEach((platform, index) => {
-      if (index >= LEVEL_ONE.activePlatformCount) return;
+      if (index >= level.activePlatformCount) return;
       const distance = Math.abs(index - targetIndex);
       const share = index === targetIndex ? 1 : 0.2 / distance;
       const manualMitigation = manuallyStabilizing ? 0.48 : 1;
@@ -597,7 +757,8 @@
       if (state.empLockTimer === 0) {
         state.empLockedSwitch = null;
         state.empTargetSwitch = null;
-        state.empClock = LEVEL_ONE.empInterval + Math.random() * LEVEL_ONE.empIntervalVariation;
+        const level = getLevelConfig();
+        state.empClock = level.empInterval + Math.random() * level.empIntervalVariation;
         empNotice.classList.remove("is-active");
       }
       return;
@@ -631,8 +792,8 @@
     const seconds = Math.ceil(warning ? state.empWarningTimer : state.empLockTimer);
     empNoticeTitle.textContent = warning ? "EMP WARNING" : "EMP ACTIVE";
     empNoticeMessage.textContent = warning
-      ? `RING ${switchIndex + 1} SWITCH LOCKS IN ${seconds}S`
-      : `RING ${switchIndex + 1} SWITCH LOCKED · ${seconds}S`;
+      ? `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} SWITCH LOCKS IN ${seconds}S`
+      : `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} SWITCH LOCKED · ${seconds}S`;
   }
 
   function updateRunHud() {
@@ -653,7 +814,7 @@
     const feedback = jolted
       ? stabilizing ? "STEADYING JOLT" : switchStabilizing ? "SWITCH ABSORBING JOLT" : "JOLT! HOLD SHIFT"
       : stabilizing ? "STABILIZING" : switchStabilizing ? "SWITCH STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
-    const level = LEVEL_ONE.number;
+    const level = state.level;
     const activeSwitches = state.switches.filter((gardenSwitch) => gardenSwitch.active).length;
     const empState = state.empWarningTimer > 0
       ? `WARN ${Math.ceil(state.empWarningTimer)}S`
@@ -687,17 +848,18 @@
     if (gardenSwitch) {
       const switchIndex = state.switches.indexOf(gardenSwitch);
       const locked = state.empLockedSwitch === switchIndex && state.empLockTimer > 0;
+      const switchName = state.level === 1 ? "ring" : "gyro node";
       interactButton.disabled = locked;
       interactButton.firstChild.textContent = locked
-        ? `RING ${switchIndex + 1} · EMP LOCK `
-        : `RING ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
+        ? `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} · EMP LOCK `
+        : `${state.level === 1 ? "RING" : "NODE"} ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
       interactButton.setAttribute(
         "aria-label",
         locked
-          ? `Ring ${switchIndex + 1} switch temporarily locked by EMP`
+          ? `${switchName} ${switchIndex + 1} switch temporarily locked by EMP`
           : gardenSwitch.active
-            ? `Turn off ring ${switchIndex + 1} and its terrace stabilizer`
-            : `Power ring ${switchIndex + 1} and stabilize its terrace`
+            ? `Turn off ${switchName} ${switchIndex + 1} and its terrace stabilizer`
+            : `Power ${switchName} ${switchIndex + 1} and stabilize its terrace`
       );
     } else {
       interactButton.disabled = false;
@@ -743,9 +905,10 @@
   }
 
   function spawnThings() {
-    const speed = LEVEL_ONE.obstacleSpeed;
+    const level = getLevelConfig();
+    const speed = level.obstacleSpeed;
     const spawnRoll = Math.random();
-    if (spawnRoll < LEVEL_ONE.branchKnotChance) {
+    if (spawnRoll < level.branchKnotChance) {
       const size = 62 + Math.random() * 10;
       state.obstacles.push({
         type: "branchKnot",
@@ -790,7 +953,8 @@
     state.joltClock -= dt;
     if (state.joltClock <= 0) {
       triggerExternalJolt();
-      state.joltClock = LEVEL_ONE.joltInterval + Math.random() * LEVEL_ONE.joltIntervalVariation;
+      const level = getLevelConfig();
+      state.joltClock = level.joltInterval + Math.random() * level.joltIntervalVariation;
     }
     state.joltEffects.forEach((effect) => { effect.age += dt; });
     state.joltEffects = state.joltEffects.filter((effect) => effect.age < 1.2);
@@ -814,10 +978,12 @@
     state.spawnClock -= dt;
     if (state.spawnClock <= 0) {
       spawnThings();
-      state.spawnClock = LEVEL_ONE.spawnInterval + Math.random() * 0.8;
+      const level = getLevelConfig();
+      state.spawnClock = level.spawnInterval + Math.random() * 0.8;
     }
 
     const player = state.player;
+    const previousX = player.x;
     const keyboardDirection = (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) -
       (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
     const direction = keyboardDirection || (state.gyroEnabled ? state.tilt : 0);
@@ -846,6 +1012,20 @@
       player.vy = 0;
       player.grounded = true;
       player.groundedPlatform = platformLanding.index;
+    } else {
+      const linkSupport = findPlatformLinkWalkSupport(
+        previousX,
+        previousBottom,
+        previousPlatform,
+        player.x,
+        dt
+      );
+      if (linkSupport) {
+        player.y = linkSupport.surfaceY - player.height;
+        player.vy = 0;
+        player.grounded = true;
+        player.groundedPlatform = linkSupport.index;
+      }
     }
     if (!player.grounded && player.y + player.height >= FLOOR) {
       if (impactSpeed > 0 && (!wasGrounded || previousPlatform !== null)) {
@@ -986,6 +1166,7 @@
   }
 
   function drawFloatingGardens(time) {
+    if (state.level === 2) drawPlatformLinks();
     GARDEN_LAYOUT.forEach((garden, index) => {
       const bob = Math.sin(time * 0.7 + garden.float) * 2.5;
       const y = garden.y + bob;
@@ -998,7 +1179,8 @@
       if (state.switches[index] && state.switches[index].active) drawGardenGlow(garden.treeX, y - 42);
       drawFloatingIsland(garden.x, y, garden.width, garden.depth, garden.wood, garden.float);
       drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette, index === 1 ? state.prunedTips : 0);
-      if (index === 1) drawGimbalArray(garden.treeX, y - 66);
+      if (state.level === 1 && index === 1) drawGimbalArray(garden.treeX, y - 66);
+      if (state.level === 2) drawGyroscopeNode(garden.treeX, y - 66, index);
       drawStone(garden.x + garden.width * 0.18, y + 3, 13, "#a9a58a");
       drawStone(garden.x + garden.width * 0.82, y + 2, 10, "#898d77");
       drawGrassTuft(garden.x + garden.width * 0.36, y + 2, 0.8);
@@ -1008,6 +1190,74 @@
 
     drawFloatingPebble(318, 342 + Math.sin(time * 0.9) * 4, 17);
     drawFloatingPebble(614, 220 + Math.sin(time * 0.8 + 1) * 5, 12);
+  }
+
+  function drawPlatformLinks() {
+    PLATFORM_LINKS.forEach((link) => {
+      const startY = platformTopAt(link.leftPlatform, link.startX);
+      const endY = platformTopAt(link.rightPlatform, link.endX);
+      const middleX = (link.startX + link.endX) / 2;
+      const middleY = (startY + endY) / 2;
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(36, 48, 37, .8)";
+      ctx.lineWidth = 15;
+      ctx.beginPath();
+      ctx.moveTo(link.startX, startY + 5);
+      ctx.lineTo(link.endX, endY + 5);
+      ctx.stroke();
+      ctx.strokeStyle = "#98734f";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(link.startX, startY + 3);
+      ctx.lineTo(link.endX, endY + 3);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(91, 71, 48, .85)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let plank = 0.12; plank < 0.96; plank += 0.16) {
+        const x = link.startX + (link.endX - link.startX) * plank;
+        const y = startY + (endY - startY) * plank;
+        ctx.moveTo(x - 2, y - 1);
+        ctx.lineTo(x + 2, y + 7);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(143, 166, 105, .78)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(link.startX + 4, startY - 5);
+      ctx.quadraticCurveTo(middleX, middleY - 11, link.endX - 4, endY - 5);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function drawGyroscopeNode(x, y, index) {
+    const colors = ["#d7d99a", "#88c4aa", "#9bb9dc"];
+    const selected = state.selectedRing === index;
+    const powered = state.switches[index].active;
+    const locked = state.empLockedSwitch === index && state.empLockTimer > 0;
+    const aligned = ringAligned(state.ringAngles[index]);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(state.ringAngles[index]);
+    ctx.globalAlpha = selected || powered ? 1 : 0.72;
+    ctx.strokeStyle = locked ? "#a9b5ff" : selected ? "#eaffb5" : colors[index];
+    ctx.lineWidth = selected ? 2.8 : 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 28, 17, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = aligned ? "#eaffb5" : colors[index];
+    ctx.beginPath();
+    ctx.arc(28, 0, selected ? 4.5 : 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = locked ? "#a9b5ff" : powered ? "#bde879" : "#c4bd87";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawJoltEffects(time) {
@@ -1316,6 +1566,7 @@
 
   function drawSwitches(time) {
     const nearby = state.mode === "running" ? findNearbySwitch() : null;
+    const nodePrefix = state.level === 1 ? "R" : "N";
     state.switches.forEach((gardenSwitch, index) => {
       const x = gardenSwitch.x;
       const active = gardenSwitch.active;
@@ -1362,7 +1613,7 @@
         ctx.fillStyle = active ? "#dff7ac" : "#c2b69a";
         ctx.font = '7px "DM Mono", monospace';
         ctx.textAlign = "center";
-        ctx.fillText(`R${index + 1}`, x, FLOOR - 49);
+        ctx.fillText(`${nodePrefix}${index + 1}`, x, FLOOR - 49);
       }
 
       if (nearby === gardenSwitch) {
@@ -1375,7 +1626,7 @@
           ? "EMP LOCK"
           : warned
             ? `EMP IN ${Math.ceil(state.empWarningTimer)}`
-            : `E  RING ${index + 1} ${active ? "OFF" : "ON"}`;
+            : `E  ${state.level === 1 ? "RING" : "NODE"} ${index + 1} ${active ? "OFF" : "ON"}`;
         ctx.fillText(prompt, x, FLOOR - 50);
       }
     });
@@ -1619,6 +1870,7 @@
     requestAnimationFrame(frame);
   }
 
+  levelToggleButton.addEventListener("click", toggleLevel);
   playButton.addEventListener("click", resetGame);
   gyroToggle.addEventListener("click", toggleGyroscope);
   interactButton.addEventListener("click", interactWithSwitch);

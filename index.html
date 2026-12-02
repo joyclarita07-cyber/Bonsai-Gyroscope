@@ -80,6 +80,9 @@
               <span class="screen-kicker" id="screen-kicker">LEVEL 01 · YOUR FIRST GROVE</span>
               <h2 id="screen-title">Find your<br><span>groove.</span></h2>
               <p id="screen-copy">Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.</p>
+              <button class="level-toggle" id="level-toggle" type="button" aria-label="Switch to Level 2" aria-pressed="false">
+                <span id="level-toggle-label">LEVEL 01 · BEGINNER</span><span aria-hidden="true">↔</span>
+              </button>
               <button class="play-button" id="play-button" type="button">LET'S PLAY <span aria-hidden="true">↗</span></button>
               <p class="screen-note" id="screen-note">ONE GYRO RING · ONE TERRACE TO STEADY</p>
             </div>
@@ -100,7 +103,7 @@
           <button class="interact-button" id="interact-button" type="button" hidden>POWER RING <kbd>E</kbd></button>
           <button class="jump-button" id="jump-button" type="button" aria-label="Jump" hidden>JUMP <span aria-hidden="true">↑</span></button>
           <button class="stabilize-button" id="stabilize-button" type="button" aria-label="Hold to stabilize platforms" hidden>STEADY</button>
-          <div class="canvas-label"><span class="label-dot"></span> GROVE 01 <span class="label-separator">/</span> EVERGREEN</div>
+          <div class="canvas-label"><span class="label-dot"></span> <span id="canvas-level-label">GROVE 01</span> <span class="label-separator">/</span> EVERGREEN</div>
         </div>
 
         <footer class="game-footer">
