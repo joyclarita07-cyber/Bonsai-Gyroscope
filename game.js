@@ -9,6 +9,13 @@
   const screenCopy = document.getElementById("screen-copy");
   const screenNote = document.getElementById("screen-note");
   const playButton = document.getElementById("play-button");
+  const menuSecondaryActions = document.getElementById("menu-secondary-actions");
+  const instructionsButton = document.getElementById("instructions-button");
+  const menuSoundToggle = document.getElementById("menu-sound-toggle");
+  const exitButton = document.getElementById("exit-button");
+  const instructionsPanel = document.getElementById("instructions-panel");
+  const instructionsBackButton = document.getElementById("instructions-back-button");
+  const goodbyeMenuButton = document.getElementById("goodbye-menu-button");
   const pauseIndicator = document.getElementById("pause-indicator");
   const pauseButton = document.getElementById("pause-button");
   const resumeButton = document.getElementById("resume-button");
@@ -111,21 +118,21 @@
     1: {
       difficulty: "BEGINNER",
       kicker: "LEVEL 01 · YOUR FIRST GROVE",
-      title: "Find your<br><span>groove.</span>",
+      title: "Find your<br> <span>groove.</span>",
       copy: "Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.",
       canvasDescription: "Level 1 game area with three calm floating bonsai terraces, one balancing platform, one gyroscope ring and one switch, gentle hazards, and occasional wind jolts. Move and jump to explore. Press E by the switch to power the ring and stabilize its terrace. Use J and L to align the ring, then press K near the canopy to prune. EMP warnings appear before a pulse temporarily locks the switch. Hold Shift to steady the platform and incoming jolts. Tilt controls are optional."
     },
     2: {
       difficulty: "ADVANCED",
       kicker: "LEVEL 02 · THE WINDING GROVE",
-      title: "Balance the<br><span>branches.</span>",
+      title: "Balance the<br> <span>branches.</span>",
       copy: "Cross linked terraces, power three gyro nodes and prune the canopy.<br>EMP pulses lock switches · branch knots grow into your path.",
       canvasDescription: "Level 2 game area with three connected floating bonsai terraces, three gyroscope nodes, and three stabilizer switches. Move and jump between terraces. Press E by a switch to power its node and stabilize its platform. Use J and L to align all nodes, then press K near the canopy to prune. Periodic EMP pulses warn before locking the most recently used switch. Overgrowing branch knots and faster hazards block the path. Hold Shift to steady platforms and jolts."
     },
     3: {
       difficulty: "EXPERT",
       kicker: "LEVEL 03 · THE STORM CANOPY",
-      title: "Master the<br><span>storm.</span>",
+      title: "Master the<br> <span>storm.</span>",
       copy: "Link three gyro arrays across the floating grove.<br>Chaos jolts, rapid EMP locks, and thorn tangles await.",
       canvasDescription: "Level 3 expert game area with three interconnected gyroscope arrays across floating bonsai terraces. Strong unpredictable jolts, frequent EMP pulses, thorny branch tangles, and fast hazards challenge you. Move and jump between terraces, press E by a switch to power its array, use J and L to align all arrays, and press K near the canopy to prune. Hold Shift to steady platforms and jolts."
     }
@@ -162,6 +169,7 @@
 
   const state = {
     mode: "title",
+    menuView: "main",
     level: 1,
     unlockedLevel: loadUnlockedLevel(),
     score: 0,
@@ -228,14 +236,14 @@
     const nextLevel = state.level < state.unlockedLevel ? state.level + 1 : 1;
     levelToggleButton.disabled = !canSelectAnotherLevel;
     if (canSelectAnotherLevel) {
-      levelToggleLabel.textContent = `LEVEL 0${state.level} · ${LEVEL_CONTENT[state.level].difficulty}`;
+      levelToggleLabel.textContent = `SELECT LEVEL · 0${state.level} · ${LEVEL_CONTENT[state.level].difficulty}`;
       levelToggleButton.setAttribute("aria-pressed", String(state.level !== 1));
       levelToggleButton.setAttribute(
         "aria-label",
         `Level ${state.level} selected. Switch to Level ${nextLevel}`
       );
     } else {
-      levelToggleLabel.textContent = "LEVEL 02 · LOCKED";
+      levelToggleLabel.textContent = "SELECT LEVEL · LEVEL 02 LOCKED";
       levelToggleButton.setAttribute("aria-pressed", "false");
       levelToggleButton.setAttribute("aria-label", "Level 2 locked. Complete Level 1 to unlock it.");
     }
@@ -256,6 +264,62 @@
       : `START LEVEL 0${state.level} <span aria-hidden="true">↗</span>`;
     canvasLevelLabel.textContent = `GROVE 0${state.level}`;
     canvas.setAttribute("aria-label", content.canvasDescription);
+    screenCopy.hidden = false;
+    screenNote.hidden = false;
+    syncMenuActions();
+  }
+
+  function syncMenuActions() {
+    const mainMenu = state.mode === "title" && state.menuView === "main";
+    const showingInstructions = state.mode === "title" && state.menuView === "instructions";
+    const showingGoodbye = state.mode === "goodbye";
+    menuSecondaryActions.hidden = !mainMenu;
+    instructionsPanel.hidden = !showingInstructions;
+    levelToggleButton.hidden = showingInstructions || showingGoodbye;
+    playButton.hidden = showingInstructions || showingGoodbye;
+    goodbyeMenuButton.hidden = !showingGoodbye;
+    screen.classList.toggle("is-main-menu", mainMenu);
+    screen.classList.toggle("is-instructions", showingInstructions);
+    canvasWrap.classList.toggle("menu-overlay", state.mode === "title" || showingGoodbye);
+  }
+
+  function openInstructions() {
+    if (state.mode !== "title") return;
+    state.menuView = "instructions";
+    screenKicker.textContent = "A GUIDE TO THE GROVE";
+    screenTitle.innerHTML = "How to<br> <span>play.</span>";
+    screenCopy.hidden = true;
+    screenNote.hidden = true;
+    syncMenuActions();
+    screenTitle.focus();
+  }
+
+  function showGoodbye() {
+    state.mode = "goodbye";
+    state.menuView = "main";
+    state.sound = false;
+    updateSoundControls();
+    stopAmbientMusic();
+    pauseButton.disabled = true;
+    screenKicker.textContent = "UNTIL NEXT TIME";
+    screenTitle.innerHTML = "Thanks for<br> <span>growing.</span>";
+    screenCopy.textContent = "Your grove will be here whenever you are ready.";
+    screenCopy.hidden = false;
+    screenNote.textContent = "YOUR GROVE WILL BE HERE WHEN YOU RETURN";
+    screenNote.hidden = false;
+    screen.classList.remove("is-hidden");
+    syncMenuActions();
+    goodbyeMenuButton.focus();
+  }
+
+  function returnToMainMenu() {
+    state.mode = "title";
+    state.menuView = "main";
+    pauseButton.disabled = true;
+    updateLevelIntro();
+    screen.classList.remove("is-hidden");
+    syncMenuActions();
+    playButton.focus();
   }
 
   function toggleLevel() {
@@ -386,6 +450,7 @@
     scoreDisplay.textContent = formatScore(0);
     state.mode = "running";
     screen.classList.add("is-hidden");
+    syncMenuActions();
     pauseIndicator.hidden = true;
     pauseButton.disabled = false;
     playButton.blur();
@@ -405,6 +470,7 @@
     screenNote.textContent = "RESTART THIS LEVEL TO TRY AGAIN";
     playButton.innerHTML = `RETRY LEVEL 0${state.level} <span aria-hidden="true">↗</span>`;
     screen.classList.remove("is-hidden");
+    syncMenuActions();
     pauseIndicator.hidden = true;
     playButton.focus();
     if (state.score > state.best) {
@@ -441,6 +507,7 @@
       ? `CONTINUE TO LEVEL 0${nextLevel} <span aria-hidden="true">↗</span>`
       : `REPLAY LEVEL 03 <span aria-hidden="true">↗</span>`;
     screen.classList.remove("is-hidden");
+    syncMenuActions();
     pauseIndicator.hidden = true;
     playButton.focus();
     if (state.score > state.best) {
@@ -1199,6 +1266,34 @@
     state.ambientSources = [];
     state.ambientNodes = [];
     state.ambientGain = null;
+  }
+
+  function updateSoundControls() {
+    const soundText = state.sound ? "SOUND ON" : "SOUND OFF";
+    const soundEnabled = String(state.sound);
+    soundLabel.textContent = soundText;
+    soundToggle.setAttribute("aria-pressed", soundEnabled);
+    soundToggle.setAttribute(
+      "aria-label",
+      state.sound ? "Turn game sounds and nature music off" : "Turn game sounds and nature music on"
+    );
+    menuSoundToggle.textContent = `♫ ${soundText}`;
+    menuSoundToggle.setAttribute("aria-pressed", soundEnabled);
+    menuSoundToggle.setAttribute(
+      "aria-label",
+      state.sound ? "Turn game sounds and nature music off" : "Turn game sounds and nature music on"
+    );
+  }
+
+  function toggleGameSound() {
+    state.sound = !state.sound;
+    updateSoundControls();
+    if (state.sound) {
+      startAmbientMusic();
+      playTone(520, 0.07);
+    } else {
+      stopAmbientMusic();
+    }
   }
 
   function addParticle(x, y, color, count, speed) {
@@ -2369,6 +2464,11 @@
 
   levelToggleButton.addEventListener("click", toggleLevel);
   playButton.addEventListener("click", startSelectedLevel);
+  instructionsButton.addEventListener("click", openInstructions);
+  instructionsBackButton.addEventListener("click", returnToMainMenu);
+  menuSoundToggle.addEventListener("click", toggleGameSound);
+  exitButton.addEventListener("click", showGoodbye);
+  goodbyeMenuButton.addEventListener("click", returnToMainMenu);
   pauseButton.addEventListener("click", togglePause);
   resumeButton.addEventListener("click", togglePause);
   restartButton.addEventListener("click", resetGame);
@@ -2388,23 +2488,18 @@
   window.addEventListener("pointercancel", () => {
     state.touchStabilizing = false;
   });
-  soundToggle.addEventListener("click", () => {
-    state.sound = !state.sound;
-    soundToggle.setAttribute("aria-pressed", String(state.sound));
-    soundLabel.textContent = state.sound ? "SOUND ON" : "SOUND OFF";
-    if (state.sound) {
-      startAmbientMusic();
-      playTone(520, 0.07);
-    } else {
-      stopAmbientMusic();
-    }
-  });
+  soundToggle.addEventListener("click", toggleGameSound);
 
   window.addEventListener("keydown", (event) => {
     const code = event.code;
     if ((code === "Enter" || code === "Space") && event.target instanceof HTMLButtonElement) return;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(code)) event.preventDefault();
     if (state.mode === "running" && ["KeyJ", "KeyL", "KeyK"].includes(code)) event.preventDefault();
+    if (code === "Escape" &&
+      ((state.mode === "title" && state.menuView === "instructions") || state.mode === "goodbye")) {
+      returnToMainMenu();
+      return;
+    }
     if (code === "KeyP") {
       if (!event.repeat) togglePause();
       return;

@@ -78,12 +78,28 @@
           <div class="screen" id="screen">
             <div class="screen-card">
               <span class="screen-kicker" id="screen-kicker">LEVEL 01 · YOUR FIRST GROVE</span>
-              <h2 id="screen-title">Find your<br><span>groove.</span></h2>
+              <h2 id="screen-title" tabindex="-1">Find your<br> <span>groove.</span></h2>
               <p id="screen-copy">Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.</p>
+              <button class="play-button" id="play-button" type="button">LET'S PLAY <span aria-hidden="true">↗</span></button>
               <button class="level-toggle" id="level-toggle" type="button" aria-label="Switch to Level 2" aria-pressed="false">
                 <span id="level-toggle-label">LEVEL 01 · BEGINNER</span><span aria-hidden="true">↔</span>
               </button>
-              <button class="play-button" id="play-button" type="button">LET'S PLAY <span aria-hidden="true">↗</span></button>
+              <div class="menu-secondary-actions" id="menu-secondary-actions">
+                <button class="menu-option" id="instructions-button" type="button">HOW TO PLAY</button>
+                <button class="menu-option" id="menu-sound-toggle" type="button" aria-pressed="false" aria-label="Turn sound and nature music on">♫ SOUND OFF</button>
+                <button class="menu-option menu-exit" id="exit-button" type="button">EXIT</button>
+              </div>
+              <section class="instructions-panel" id="instructions-panel" aria-label="Game instructions" hidden>
+                <div class="instruction-row"><span><kbd>←</kbd><kbd>→</kbd> / A D</span><span>Move across the grove</span></div>
+                <div class="instruction-row"><span><kbd>SPACE</kbd> / W</span><span>Jump over obstacles</span></div>
+                <div class="instruction-row"><span><kbd>E</kbd></span><span>Power a nearby switch</span></div>
+                <div class="instruction-row"><span><kbd>J</kbd> <kbd>L</kbd></span><span>Rotate the active gyroscope</span></div>
+                <div class="instruction-row"><span><kbd>K</kbd></span><span>Prune the aligned canopy</span></div>
+                <div class="instruction-row"><span><kbd>SHIFT</kbd></span><span>Steady tilting platforms</span></div>
+                <div class="instruction-row"><span><kbd>P</kbd></span><span>Pause or resume the run</span></div>
+                <button class="menu-option instructions-back" id="instructions-back-button" type="button">BACK TO MENU</button>
+              </section>
+              <button class="menu-option goodbye-button" id="goodbye-menu-button" type="button" hidden>RETURN TO MENU</button>
               <p class="screen-note" id="screen-note">ONE GYRO RING · ONE TERRACE TO STEADY</p>
             </div>
           </div>
