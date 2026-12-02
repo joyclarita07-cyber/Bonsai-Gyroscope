@@ -44,17 +44,22 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move with left and right arrows or A and D, jump with Space or Up, press E near switches, or enable tilt controls. Pause with P."></canvas>
+          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move left and right, jump, press E near switches, and rotate the canopy gyroscope with J and L. Press K to prune when aligned. Tilt controls are optional.">
+          </canvas>
           <div class="screen" id="screen">
             <div class="screen-card">
               <span class="screen-kicker" id="screen-kicker">A LITTLE ROOM TO GROW</span>
               <h2 id="screen-title">Find your<br><span>groove.</span></h2>
-              <p id="screen-copy">Gather glowing dew, leap over tumbleweeds, and press E beside a switch to wake the terraces.<br>On mobile, turn on tilt controls above.</p>
+              <p id="screen-copy">Gather dew, leap over tumbleweeds, and wake garden switches.<br>Rotate the canopy rings with J/L; press K when aligned to prune.<br>On mobile, turn on tilt controls above.</p>
               <button class="play-button" id="play-button" type="button">LET'S PLAY <span aria-hidden="true">↗</span></button>
               <p class="screen-note" id="screen-note">NO RUSH. JUST ONE MORE ROUND.</p>
             </div>
           </div>
           <div class="pause-indicator" id="pause-indicator" hidden>PAUSED <span>·</span> PRESS P TO RESUME</div>
+          <div class="canopy-hud" id="canopy-hud" hidden aria-label="Canopy gyroscope status">
+            <div class="canopy-hud-heading"><span class="canopy-dot"></span><span>CANOPY GYRO</span><strong id="canopy-angle">000°</strong></div>
+            <div class="canopy-hud-feedback" id="canopy-feedback">J/L ROTATE · K PRUNE</div>
+          </div>
           <button class="interact-button" id="interact-button" type="button" hidden>WAKE TERRACE <kbd>E</kbd></button>
           <button class="jump-button" id="jump-button" type="button" aria-label="Jump" hidden>JUMP <span aria-hidden="true">↑</span></button>
           <div class="canvas-label"><span class="label-dot"></span> GROVE 01 <span class="label-separator">/</span> EVERGREEN</div>
@@ -67,6 +72,8 @@
             <span class="control-group"><kbd>SPACE</kbd><span>JUMP</span></span>
             <span class="control-group"><kbd>E</kbd><span>SWITCH</span></span>
             <span class="control-group"><kbd>P</kbd><span>PAUSE</span></span>
+            <span class="control-group"><kbd>J</kbd><kbd>L</kbd><span>ROTATE</span></span>
+            <span class="control-group"><kbd>K</kbd><span>PRUNE</span></span>
           </div>
           <div class="footer-motto"><span class="motto-sprout">✳</span> GROW AT YOUR OWN PACE</div>
         </footer>

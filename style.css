@@ -150,6 +150,23 @@ canvas { display: block; width: 100%; height: 100%; }
   letter-spacing: .1em;
 }
 .pause-indicator span { padding: 0 4px; color: var(--green); }
+.canopy-hud {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  min-width: 175px;
+  padding: 9px 11px;
+  border: 1px solid rgba(202, 229, 174, .2);
+  border-radius: 4px;
+  color: #e3eedb;
+  background: rgba(15, 34, 26, .8);
+  pointer-events: none;
+}
+.canopy-hud[hidden] { display: none; }
+.canopy-hud-heading { display: flex; align-items: center; gap: 7px; font: 8px "DM Mono", monospace; letter-spacing: .1em; }
+.canopy-hud-heading strong { margin-left: auto; color: var(--green); font: 600 13px "Space Grotesk", sans-serif; letter-spacing: .04em; }
+.canopy-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(182, 231, 123, .7); }
+.canopy-hud-feedback { margin-top: 5px; color: #9baa94; font: 7px "DM Mono", monospace; letter-spacing: .08em; }
 .interact-button {
   position: absolute;
   bottom: 38px;
@@ -242,10 +259,11 @@ kbd {
   .screen-card { padding-left: 5%; }
   .screen-card h2 { font-size: clamp(34px, 10vw, 52px); }
   .screen-card p:not(.screen-note) { max-width: 300px; font-size: 11px; }
-  .controls { gap: 7px; }
+  .controls { justify-content: center; flex-wrap: wrap; gap: 6px 9px; }
   .footer-label, .footer-motto { display: none; }
-  .game-footer { min-height: 49px; justify-content: center; }
-  .control-group { font-size: 7px; }
+  .game-footer { min-height: 62px; justify-content: center; padding: 6px 0; }
+  .control-group { gap: 4px; font-size: 6px; }
+  kbd { min-width: 16px; padding: 3px; font-size: 7px; }
   .page-note { font-size: 7px; }
 }
 

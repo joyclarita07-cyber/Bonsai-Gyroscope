@@ -19,6 +19,9 @@
   const gyroStatus = document.getElementById("gyro-status");
   const interactButton = document.getElementById("interact-button");
   const jumpButton = document.getElementById("jump-button");
+  const canopyHud = document.getElementById("canopy-hud");
+  const canopyAngleDisplay = document.getElementById("canopy-angle");
+  const canopyFeedback = document.getElementById("canopy-feedback");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
@@ -45,6 +48,12 @@
     switches: createSwitches(),
     switchMessage: "",
     switchMessageTimer: 0,
+    gyroAngle: 1.15,
+    gyroMessage: "",
+    gyroMessageTimer: 0,
+    pruneCooldown: 0,
+    canopyFlashTimer: 0,
+    prunedTips: 0,
     previousTime: 0,
     player: null,
     obstacles: [],
@@ -85,6 +94,7 @@
   }
 
   function resetGame() {
+    keys.clear();
     state.score = 0;
     state.elapsed = 0;
     state.spawnClock = 0.8;
@@ -95,6 +105,12 @@
     state.switches = createSwitches();
     state.switchMessage = "";
     state.switchMessageTimer = 0;
+    state.gyroAngle = 1.15;
+    state.gyroMessage = "";
+    state.gyroMessageTimer = 0;
+    state.pruneCooldown = 0;
+    state.canopyFlashTimer = 0;
+    state.prunedTips = 0;
     interactButton.hidden = true;
     state.player = {
       x: 142, y: FLOOR - 52, vy: 0, width: 43, height: 52,
@@ -235,6 +251,53 @@
     playTone(430, 0.06);
   }
 
+  function canopyAligned() {
+    return Math.abs(Math.atan2(Math.sin(state.gyroAngle), Math.cos(state.gyroAngle))) < 0.14;
+  }
+
+  function pruneCanopy() {
+    if (state.pruneCooldown > 0) return;
+    if (!canopyAligned()) {
+      state.gyroMessage = "ALIGN THE GREEN MARKER";
+      state.gyroMessageTimer = 1.2;
+      state.pruneCooldown = 0.35;
+      playTone(230, 0.07);
+      return;
+    }
+    if (state.prunedTips >= 3) {
+      state.gyroMessage = "CANOPY NEATLY TRIMMED";
+      state.gyroMessageTimer = 1.2;
+      return;
+    }
+
+    state.prunedTips += 1;
+    state.score += 2;
+    scoreDisplay.textContent = formatScore(state.score);
+    state.gyroMessage = "CANOPY PRUNED  +2";
+    state.gyroMessageTimer = 1.5;
+    state.pruneCooldown = 1;
+    state.canopyFlashTimer = 0.7;
+    addParticle(454, 188, "#d5f39d", 18, 110);
+    playTone(850, 0.12);
+  }
+
+  function updateCanopyHud() {
+    const active = state.mode === "running" || state.mode === "paused";
+    canopyHud.hidden = !active;
+    if (!active) return;
+
+    const degrees = canopyAligned() ? 0 : Math.round((state.gyroAngle * 180 / Math.PI) % 360) % 360;
+    const angleText = `${String(degrees).padStart(3, "0")}°`;
+    if (canopyAngleDisplay.textContent !== angleText) canopyAngleDisplay.textContent = angleText;
+    let feedback;
+    if (state.gyroMessageTimer > 0) {
+      feedback = state.gyroMessage;
+    } else {
+      feedback = canopyAligned() ? "ALIGNED · PRESS K TO PRUNE" : "J/L ROTATE · K PRUNE";
+    }
+    if (canopyFeedback.textContent !== feedback) canopyFeedback.textContent = feedback;
+  }
+
   function updateInteractButton() {
     const gardenSwitch = state.mode === "running" ? findNearbySwitch() : null;
     interactButton.hidden = !gardenSwitch;
@@ -314,6 +377,15 @@
     state.elapsed += dt;
     state.invulnerable = Math.max(0, state.invulnerable - dt);
     state.switchMessageTimer = Math.max(0, state.switchMessageTimer - dt);
+    state.gyroMessageTimer = Math.max(0, state.gyroMessageTimer - dt);
+    state.pruneCooldown = Math.max(0, state.pruneCooldown - dt);
+    state.canopyFlashTimer = Math.max(0, state.canopyFlashTimer - dt);
+    const ringDirection = (keys.has("KeyL") ? 1 : 0) - (keys.has("KeyJ") ? 1 : 0);
+    state.gyroAngle = (state.gyroAngle + ringDirection * 2.4 * dt + Math.PI * 2) % (Math.PI * 2);
+    if (ringDirection !== 0) {
+      state.gyroMessage = "";
+      state.gyroMessageTimer = 0;
+    }
     state.spawnClock -= dt;
     if (state.spawnClock <= 0) {
       spawnThings();
@@ -472,7 +544,8 @@
       const y = garden.y + bob;
       if (state.switches[index] && state.switches[index].active) drawGardenGlow(garden.treeX, y - 42);
       drawFloatingIsland(garden.x, y, garden.width, garden.depth, garden.wood, garden.float);
-      drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette);
+      drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette, index === 1 ? state.prunedTips : 0);
+      if (index === 1) drawGimbalArray(garden.treeX, y - 66);
       drawStone(garden.x + garden.width * 0.18, y + 3, 13, "#a9a58a");
       drawStone(garden.x + garden.width * 0.82, y + 2, 10, "#898d77");
       drawGrassTuft(garden.x + garden.width * 0.36, y + 2, 0.8);
@@ -489,6 +562,58 @@
     glow.addColorStop(1, "rgba(222, 248, 157, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(x - 100, y - 100, 200, 200);
+  }
+
+  function drawGimbalArray(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    if (state.canopyFlashTimer > 0) {
+      ctx.globalAlpha = state.canopyFlashTimer / 0.7;
+      const flash = ctx.createRadialGradient(0, 0, 5, 0, 0, 88);
+      flash.addColorStop(0, "rgba(224, 252, 165, .62)");
+      flash.addColorStop(1, "rgba(224, 252, 165, 0)");
+      ctx.fillStyle = flash;
+      ctx.fillRect(-90, -90, 180, 180);
+      ctx.globalAlpha = 1;
+    }
+
+    const rings = [
+      { radiusX: 64, radiusY: 35, tilt: 0, color: "#d7d99a", marker: "#f1f3bb" },
+      { radiusX: 53, radiusY: 42, tilt: Math.PI / 3, color: "#88c4aa", marker: "#b1efd0" },
+      { radiusX: 42, radiusY: 29, tilt: -Math.PI / 3, color: "#9bb9dc", marker: "#c5e0ff" }
+    ];
+    const aligned = canopyAligned();
+    rings.forEach((ring, index) => {
+      ctx.save();
+      ctx.rotate(state.gyroAngle + ring.tilt);
+      ctx.strokeStyle = ring.color;
+      ctx.globalAlpha = index === 0 ? 0.94 : 0.78;
+      ctx.lineWidth = index === 0 ? 2.4 : 1.8;
+      if (index === 2) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, ring.radiusX, ring.radiusY, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = ring.marker;
+      ctx.beginPath();
+      ctx.arc(ring.radiusX, 0, index === 0 ? 4 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = aligned ? "#eaffb5" : "rgba(216, 224, 176, .65)";
+    ctx.lineWidth = aligned ? 2.4 : 1.5;
+    ctx.beginPath();
+    ctx.arc(64, 0, aligned ? 7 : 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = aligned ? "#eaffb5" : "#c4bd87";
+    ctx.beginPath();
+    ctx.arc(64, 0, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawFloatingIsland(x, y, width, depth, wooden, phase) {
@@ -583,7 +708,7 @@
     ctx.restore();
   }
 
-  function drawMiniTree(x, groundY, scale, palette) {
+  function drawMiniTree(x, groundY, scale, palette, prunedTips) {
     ctx.save();
     ctx.translate(x, groundY);
     ctx.scale(scale, scale);
@@ -627,6 +752,22 @@
     ctx.ellipse(-16, -69, 8, 4, -0.4, 0, Math.PI * 2);
     ctx.ellipse(8, -74, 9, 4, 0.2, 0, Math.PI * 2);
     ctx.fill();
+
+    const shoots = [
+      { x: -42, y: -59, angle: -0.75 },
+      { x: 41, y: -60, angle: 0.75 },
+      { x: 1, y: -86, angle: 0.1 }
+    ];
+    shoots.forEach((shoot, index) => {
+      if (index < prunedTips) {
+        ctx.fillStyle = "#d8bc81";
+        ctx.beginPath();
+        ctx.arc(shoot.x, shoot.y, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        drawLeaf(shoot.x, shoot.y, shoot.angle, "#b9d77d");
+      }
+    });
     ctx.restore();
   }
 
@@ -885,6 +1026,7 @@
     drawPlayer(time);
     drawParticles();
     updateInteractButton();
+    updateCanopyHud();
     jumpButton.hidden = state.mode !== "running";
     if (state.mode === "title") drawDemoDew(time);
   }
@@ -920,8 +1062,13 @@
   window.addEventListener("keydown", (event) => {
     const code = event.code;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(code)) event.preventDefault();
+    if (state.mode === "running" && ["KeyJ", "KeyL", "KeyK"].includes(code)) event.preventDefault();
     if (code === "KeyP" && (state.mode === "running" || state.mode === "paused")) {
       togglePause();
+      return;
+    }
+    if (code === "KeyK" && state.mode === "running" && !event.repeat) {
+      pruneCanopy();
       return;
     }
     if (code === "KeyE" && state.mode === "running" && !event.repeat) {
