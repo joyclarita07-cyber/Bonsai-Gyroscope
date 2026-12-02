@@ -110,7 +110,6 @@
       kicker: "LEVEL 01 · YOUR FIRST GROVE",
       title: "Find your<br><span>groove.</span>",
       copy: "Explore three calm terraces and steady one platform.<br>E powers the gyro · J/L align one ring · K prunes.",
-      note: "ONE GYRO RING · ONE TERRACE TO STEADY",
       canvasDescription: "Level 1 game area with three calm floating bonsai terraces, one balancing platform, one gyroscope ring and one switch, gentle hazards, and occasional wind jolts. Move and jump to explore. Press E by the switch to power the ring and stabilize its terrace. Use J and L to align the ring, then press K near the canopy to prune. EMP warnings appear before a pulse temporarily locks the switch. Hold Shift to steady the platform and incoming jolts. Tilt controls are optional."
     },
     2: {
@@ -118,7 +117,6 @@
       kicker: "LEVEL 02 · THE WINDING GROVE",
       title: "Balance the<br><span>branches.</span>",
       copy: "Cross linked terraces, power three gyro nodes and prune the canopy.<br>EMP pulses lock switches · branch knots grow into your path.",
-      note: "THREE NODES · CONNECTED TERRACES · STAY ALERT",
       canvasDescription: "Level 2 game area with three connected floating bonsai terraces, three gyroscope nodes, and three stabilizer switches. Move and jump between terraces. Press E by a switch to power its node and stabilize its platform. Use J and L to align all nodes, then press K near the canopy to prune. Periodic EMP pulses warn before locking the most recently used switch. Overgrowing branch knots and faster hazards block the path. Hold Shift to steady platforms and jolts."
     },
     3: {
@@ -126,7 +124,6 @@
       kicker: "LEVEL 03 · THE STORM CANOPY",
       title: "Master the<br><span>storm.</span>",
       copy: "Link three gyro arrays across the floating grove.<br>Chaos jolts, rapid EMP locks, and thorn tangles await.",
-      note: "THREE ARRAYS · CHAOS JOLTS · THORN TANGLES",
       canvasDescription: "Level 3 expert game area with three interconnected gyroscope arrays across floating bonsai terraces. Strong unpredictable jolts, frequent EMP pulses, thorny branch tangles, and fast hazards challenge you. Move and jump between terraces, press E by a switch to power its array, use J and L to align all arrays, and press K near the canopy to prune. Hold Shift to steady platforms and jolts."
     }
   };
@@ -159,6 +156,7 @@
   const state = {
     mode: "title",
     level: 1,
+    unlockedLevel: loadUnlockedLevel(),
     score: 0,
     best: loadBest(),
     elapsed: 0,
@@ -209,19 +207,33 @@
     return state.level === 1 ? "RING" : state.level === 3 ? "ARRAY" : "NODE";
   }
 
+  function updateLevelSelector() {
+    const canSelectAnotherLevel = state.unlockedLevel > 1;
+    const nextLevel = state.level < state.unlockedLevel ? state.level + 1 : 1;
+    levelToggleButton.disabled = !canSelectAnotherLevel;
+    if (canSelectAnotherLevel) {
+      levelToggleLabel.textContent = `LEVEL 0${state.level} · ${LEVEL_CONTENT[state.level].difficulty}`;
+      levelToggleButton.setAttribute("aria-pressed", String(state.level !== 1));
+      levelToggleButton.setAttribute(
+        "aria-label",
+        `Level ${state.level} selected. Switch to Level ${nextLevel}`
+      );
+    } else {
+      levelToggleLabel.textContent = "LEVEL 02 · LOCKED";
+      levelToggleButton.setAttribute("aria-pressed", "false");
+      levelToggleButton.setAttribute("aria-label", "Level 2 locked. Complete Level 1 to unlock it.");
+    }
+  }
+
   function updateLevelIntro() {
     const content = LEVEL_CONTENT[state.level];
-    const nextLevel = state.level === 3 ? 1 : state.level + 1;
-    levelToggleLabel.textContent = `LEVEL 0${state.level} · ${content.difficulty}`;
-    levelToggleButton.setAttribute("aria-pressed", String(state.level !== 1));
-    levelToggleButton.setAttribute(
-      "aria-label",
-      `Level ${state.level} selected. Switch to Level ${nextLevel}`
-    );
+    updateLevelSelector();
     screenKicker.textContent = content.kicker;
     screenTitle.innerHTML = content.title;
     screenCopy.innerHTML = content.copy;
-    screenNote.textContent = content.note;
+    screenNote.textContent = state.unlockedLevel < 3
+      ? `LEVEL 0${state.unlockedLevel + 1} LOCKED · COMPLETE LEVEL 0${state.unlockedLevel}`
+      : "ALL GROVES UNLOCKED · CYCLE TO REPLAY";
     switchControlLabel.textContent = `POWER ${getDeviceName()}`;
     playButton.innerHTML = state.level === 1
       ? `LET'S PLAY <span aria-hidden="true">↗</span>`
@@ -232,7 +244,9 @@
 
   function toggleLevel() {
     if (state.mode === "running" || state.mode === "paused") return;
-    state.level = state.level === 3 ? 1 : state.level + 1;
+    if (state.unlockedLevel === 1) return;
+    if (state.mode === "levelcomplete") state.mode = "title";
+    state.level = state.level < state.unlockedLevel ? state.level + 1 : 1;
     state.switches = createSwitches(state.level);
     state.platforms = createPlatforms();
     state.ringAngles = createRingAngles(state.level);
@@ -271,6 +285,24 @@
       localStorage.setItem("little-grove-best", String(state.best));
     } catch (error) {
       console.warn("The best score could not be saved to browser storage.", error);
+    }
+  }
+
+  function loadUnlockedLevel() {
+    try {
+      const saved = Number(localStorage.getItem("little-grove-unlocked-level"));
+      return Number.isInteger(saved) ? Math.max(1, Math.min(3, saved)) : 1;
+    } catch (error) {
+      console.warn("Unlocked levels could not be loaded from browser storage.", error);
+      return 1;
+    }
+  }
+
+  function saveUnlockedLevel() {
+    try {
+      localStorage.setItem("little-grove-unlocked-level", String(state.unlockedLevel));
+    } catch (error) {
+      console.warn("Unlocked levels could not be saved to browser storage.", error);
     }
   }
 
@@ -354,6 +386,48 @@
       saveBest();
     }
     playTone(190, 0.18);
+  }
+
+  function completeLevel() {
+    const nextLevel = Math.min(3, state.level + 1);
+    state.mode = "levelcomplete";
+    state.unlockedLevel = Math.max(state.unlockedLevel, nextLevel);
+    saveUnlockedLevel();
+    empNotice.hidden = true;
+    joltNotice.hidden = true;
+    canvasWrap.classList.remove("is-jolting");
+    updateLevelSelector();
+    screenKicker.textContent = state.level < 3
+      ? `LEVEL 0${state.level} COMPLETE · NEW GROVE UNLOCKED`
+      : "ALL THREE GROVES COMPLETE";
+    screenTitle.innerHTML = state.level < 3
+      ? "Grove<br><span>restored.</span>"
+      : "You mastered<br><span>the grove.</span>";
+    screenCopy.innerHTML = state.level < 3
+      ? `All three canopy tips are pruned.<br>LEVEL 0${nextLevel} is now unlocked!`
+      : "All three canopy tips are pruned.<br>Every level is unlocked for another run.";
+    screenNote.textContent = state.level < 3
+      ? `CONTINUE TO LEVEL 0${nextLevel} WHEN YOU'RE READY`
+      : "ALL LEVELS COMPLETE · KEEP GROWING";
+    playButton.innerHTML = state.level < 3
+      ? `CONTINUE TO LEVEL 0${nextLevel} <span aria-hidden="true">↗</span>`
+      : `REPLAY LEVEL 03 <span aria-hidden="true">↗</span>`;
+    screen.classList.remove("is-hidden");
+    pauseIndicator.hidden = true;
+    if (state.score > state.best) {
+      state.best = state.score;
+      bestDisplay.textContent = formatScore(state.best);
+      saveBest();
+    }
+    playTone(980, 0.2);
+  }
+
+  function startSelectedLevel() {
+    if (state.mode === "levelcomplete" && state.level < state.unlockedLevel) {
+      state.level += 1;
+      updateLevelIntro();
+    }
+    resetGame();
   }
 
   function togglePause() {
@@ -537,6 +611,7 @@
     state.canopyFlashTimer = 0.7;
     addParticle(454, 188, "#d5f39d", 18, 110);
     playTone(850, 0.12);
+    if (state.prunedTips === 3) completeLevel();
   }
 
   function updateCanopyHud() {
@@ -2046,7 +2121,7 @@
   }
 
   levelToggleButton.addEventListener("click", toggleLevel);
-  playButton.addEventListener("click", resetGame);
+  playButton.addEventListener("click", startSelectedLevel);
   gyroToggle.addEventListener("click", toggleGyroscope);
   interactButton.addEventListener("click", interactWithSwitch);
   jumpButton.addEventListener("pointerdown", (event) => {
@@ -2087,8 +2162,9 @@
       interactWithSwitch();
       return;
     }
-    if ((code === "Enter" || code === "Space") && (state.mode === "title" || state.mode === "gameover")) {
-      resetGame();
+    if ((code === "Enter" || code === "Space") &&
+      (state.mode === "title" || state.mode === "gameover" || state.mode === "levelcomplete")) {
+      startSelectedLevel();
       return;
     }
     if ((code === "ArrowUp" || code === "Space" || code === "KeyW") && !event.repeat) jump();
