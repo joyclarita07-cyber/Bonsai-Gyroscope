@@ -48,9 +48,25 @@
   const GRAVITY = 1550;
   const MAX_PLATFORM_ANGLE = 0.32;
   const JUMP_VELOCITY = -680;
+  const LEVEL_ONE = {
+    number: 1,
+    activePlatformCount: 1,
+    initialSpawnDelay: 9,
+    spawnInterval: 5.2,
+    obstacleSpeed: 175,
+    initialJoltDelay: 9.5,
+    joltInterval: 11,
+    joltIntervalVariation: 4,
+    joltIntensity: 1.25,
+    joltIntensityVariation: 0.45,
+    empInitialDelay: 16,
+    empInterval: 14,
+    empIntervalVariation: 6,
+    branchKnotChance: 0.05
+  };
   const keys = new Set();
   function createSwitches() {
-    return [285, 570, 835].map((x) => ({ x, active: false }));
+    return [{ x: 285, active: false }];
   }
 
   const GARDEN_LAYOUT = [
@@ -69,8 +85,8 @@
     best: loadBest(),
     elapsed: 0,
     renderTime: 0,
-    spawnClock: 0,
-    joltClock: 2.2,
+    spawnClock: LEVEL_ONE.initialSpawnDelay,
+    joltClock: LEVEL_ONE.initialJoltDelay,
     joltTimer: 0,
     invulnerable: 0,
     sound: false,
@@ -91,7 +107,7 @@
     switchMessageTimer: 0,
     platforms: createPlatforms(),
     touchStabilizing: false,
-    ringAngles: [1.15, 1.15, 1.15],
+    ringAngles: [1.15],
     gyroMessage: "",
     gyroMessageTimer: 0,
     pruneCooldown: 0,
@@ -141,8 +157,8 @@
     keys.clear();
     state.score = 0;
     state.elapsed = 0;
-    state.spawnClock = 0.8;
-    state.joltClock = 2.2;
+    state.spawnClock = LEVEL_ONE.initialSpawnDelay;
+    state.joltClock = LEVEL_ONE.initialJoltDelay;
     state.joltTimer = 0;
     state.invulnerable = 0;
     state.obstacles = [];
@@ -166,7 +182,7 @@
     state.switchMessageTimer = 0;
     state.platforms = createPlatforms();
     state.touchStabilizing = false;
-    state.ringAngles = [1.15, 1.15, 1.15];
+    state.ringAngles = [1.15];
     state.gyroMessage = "";
     state.gyroMessageTimer = 0;
     state.pruneCooldown = 0;
@@ -309,7 +325,7 @@
     gardenSwitch.active = !gardenSwitch.active;
     state.lastUsedSwitch = switchIndex;
     if (state.empClock === null && state.empWarningTimer <= 0 && state.empLockTimer <= 0) {
-      state.empClock = 1.2;
+      state.empClock = LEVEL_ONE.empInitialDelay;
     }
     if (state.empWarningTimer > 0) state.empTargetSwitch = switchIndex;
     if (gardenSwitch.active) {
@@ -376,7 +392,7 @@
 
     state.prunedTips += 1;
     state.score += 2;
-    state.platforms[1].angularVelocity += 0.45;
+    state.platforms[0].angularVelocity += 0.2;
     scoreDisplay.textContent = formatScore(state.score);
     state.gyroMessage = "CANOPY PRUNED  +2";
     state.gyroMessageTimer = 1.5;
@@ -405,9 +421,9 @@
     if (state.gyroMessageTimer > 0) {
       feedback = state.gyroMessage;
     } else if (selectedRing === null) {
-      feedback = "E AT A SWITCH TO POWER A RING";
+      feedback = "E AT THE SWITCH TO POWER THE RING";
     } else if (canopyAligned()) {
-      feedback = playerTouchesCanopy() ? "ALL RINGS ALIGNED · PRESS K" : "JUMP TO CANOPY · PRESS K";
+      feedback = playerTouchesCanopy() ? "RING ALIGNED · PRESS K" : "JUMP TO CANOPY · PRESS K";
     } else {
       feedback = `RING ${selectedRing + 1} POWERED · J/L ROTATE`;
     }
@@ -498,8 +514,13 @@
     const manuallyStabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
     const playerCenter = state.player.x + state.player.width / 2;
     state.platforms.forEach((platform, index) => {
+      if (index >= LEVEL_ONE.activePlatformCount) {
+        platform.angle = 0;
+        platform.angularVelocity = 0;
+        return;
+      }
       const garden = GARDEN_LAYOUT[index];
-      const switchStabilizing = state.switches[index].active;
+      const switchStabilizing = state.switches[index] && state.switches[index].active;
       const center = garden.x + garden.width / 2;
       const proximity = Math.max(0, 1 - Math.abs(playerCenter - center) / (garden.width * 0.7));
       const breeze = Math.sin(state.elapsed * 1.35 + index * 2.15) * 0.68;
@@ -521,6 +542,7 @@
 
   function applyLandingForce(worldX, impactSpeed) {
     const index = nearestPlatformIndex(worldX);
+    if (index >= LEVEL_ONE.activePlatformCount) return;
     const garden = GARDEN_LAYOUT[index];
     const center = garden.x + garden.width / 2;
     const leverage = Math.max(-1, Math.min(1, (worldX - center) / (garden.width / 2)));
@@ -529,16 +551,17 @@
   }
 
   function triggerExternalJolt() {
-    const targetIndex = Math.floor(Math.random() * state.platforms.length);
+    const targetIndex = Math.floor(Math.random() * LEVEL_ONE.activePlatformCount);
     const direction = Math.random() < 0.5 ? -1 : 1;
-    const intensity = 2.3 + Math.random() * 0.8;
+    const intensity = LEVEL_ONE.joltIntensity + Math.random() * LEVEL_ONE.joltIntensityVariation;
     const manuallyStabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
 
     state.platforms.forEach((platform, index) => {
+      if (index >= LEVEL_ONE.activePlatformCount) return;
       const distance = Math.abs(index - targetIndex);
       const share = index === targetIndex ? 1 : 0.2 / distance;
       const manualMitigation = manuallyStabilizing ? 0.48 : 1;
-      const switchMitigation = state.switches[index].active ? 0.42 : 1;
+      const switchMitigation = state.switches[index] && state.switches[index].active ? 0.42 : 1;
       platform.angularVelocity += direction * intensity * share * manualMitigation * switchMitigation;
     });
 
@@ -574,7 +597,7 @@
       if (state.empLockTimer === 0) {
         state.empLockedSwitch = null;
         state.empTargetSwitch = null;
-        state.empClock = 5.5 + Math.random() * 2.5;
+        state.empClock = LEVEL_ONE.empInterval + Math.random() * LEVEL_ONE.empIntervalVariation;
         empNotice.classList.remove("is-active");
       }
       return;
@@ -626,11 +649,11 @@
     const angleText = `${degrees >= 0 ? "+" : ""}${degrees}°`;
     const stabilizing = state.touchStabilizing || keys.has("ShiftLeft") || keys.has("ShiftRight");
     const jolted = state.mode === "running" && state.joltTimer > 0;
-    const switchStabilizing = state.switches[platformIndex].active;
+    const switchStabilizing = state.switches[platformIndex] && state.switches[platformIndex].active;
     const feedback = jolted
       ? stabilizing ? "STEADYING JOLT" : switchStabilizing ? "SWITCH ABSORBING JOLT" : "JOLT! HOLD SHIFT"
       : stabilizing ? "STABILIZING" : switchStabilizing ? "SWITCH STABILIZING" : stability >= 90 ? "BALANCED" : "HOLD SHIFT TO STEADY";
-    const level = Math.floor(state.elapsed / 30) + 1;
+    const level = LEVEL_ONE.number;
     const activeSwitches = state.switches.filter((gardenSwitch) => gardenSwitch.active).length;
     const empState = state.empWarningTimer > 0
       ? `WARN ${Math.ceil(state.empWarningTimer)}S`
@@ -720,9 +743,9 @@
   }
 
   function spawnThings() {
-    const speed = 280 + Math.min(state.elapsed * 7, 150);
+    const speed = LEVEL_ONE.obstacleSpeed;
     const spawnRoll = Math.random();
-    if (spawnRoll < 0.14) {
+    if (spawnRoll < LEVEL_ONE.branchKnotChance) {
       const size = 62 + Math.random() * 10;
       state.obstacles.push({
         type: "branchKnot",
@@ -767,7 +790,7 @@
     state.joltClock -= dt;
     if (state.joltClock <= 0) {
       triggerExternalJolt();
-      state.joltClock = 6.5 + Math.random() * 3;
+      state.joltClock = LEVEL_ONE.joltInterval + Math.random() * LEVEL_ONE.joltIntervalVariation;
     }
     state.joltEffects.forEach((effect) => { effect.age += dt; });
     state.joltEffects = state.joltEffects.filter((effect) => effect.age < 1.2);
@@ -791,7 +814,7 @@
     state.spawnClock -= dt;
     if (state.spawnClock <= 0) {
       spawnThings();
-      state.spawnClock = Math.max(0.66, 1.45 - state.elapsed * 0.008) + Math.random() * 0.5;
+      state.spawnClock = LEVEL_ONE.spawnInterval + Math.random() * 0.8;
     }
 
     const player = state.player;
@@ -1040,7 +1063,7 @@
       { radiusX: 42, radiusY: 29, tilt: -Math.PI / 3, color: "#9bb9dc", marker: "#c5e0ff" }
     ];
     const aligned = canopyAligned();
-    rings.forEach((ring, index) => {
+    rings.slice(0, state.ringAngles.length).forEach((ring, index) => {
       const powered = state.switches[index].active;
       const selected = state.selectedRing === index;
       ctx.save();
