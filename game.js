@@ -620,7 +620,21 @@
 
   function spawnThings() {
     const speed = 280 + Math.min(state.elapsed * 7, 150);
-    if (Math.random() < 0.68) {
+    const spawnRoll = Math.random();
+    if (spawnRoll < 0.14) {
+      const size = 62 + Math.random() * 10;
+      state.obstacles.push({
+        type: "branchKnot",
+        x: WIDTH + size,
+        y: FLOOR - size * 0.9,
+        size,
+        speed: speed * (0.78 + Math.random() * 0.1),
+        rotation: (Math.random() - 0.5) * 0.2,
+        spin: (Math.random() - 0.5) * 0.45,
+        growth: 0,
+        phase: Math.random() * Math.PI * 2
+      });
+    } else if (spawnRoll < 0.68) {
       const size = 27 + Math.random() * 13;
       state.obstacles.push({
         x: WIDTH + size,
@@ -708,7 +722,12 @@
     state.obstacles = state.obstacles.filter((obstacle) => {
       obstacle.x -= obstacle.speed * dt;
       obstacle.rotation += obstacle.spin * dt;
-      const box = { x: obstacle.x + 5, y: obstacle.y + 5, width: obstacle.size - 10, height: obstacle.size - 6 };
+      if (obstacle.type === "branchKnot") {
+        obstacle.growth = Math.min(1, obstacle.growth + dt * 1.2);
+      }
+      const box = obstacle.type === "branchKnot"
+        ? { x: obstacle.x + 4, y: obstacle.y + 8, width: obstacle.size - 8, height: obstacle.size - 12 }
+        : { x: obstacle.x + 5, y: obstacle.y + 5, width: obstacle.size - 10, height: obstacle.size - 6 };
       if (state.invulnerable <= 0 && overlaps(playerBox, box)) {
         hitObstacle = true;
         return false;
@@ -1306,6 +1325,11 @@
   }
 
   function drawObstacle(obstacle) {
+    if (obstacle.type === "branchKnot") {
+      drawBranchKnot(obstacle);
+      return;
+    }
+
     ctx.save();
     ctx.translate(obstacle.x + obstacle.size / 2, obstacle.y + obstacle.size / 2);
     ctx.rotate(obstacle.rotation);
@@ -1326,6 +1350,67 @@
     ctx.beginPath();
     ctx.arc(-obstacle.size * 0.1, -obstacle.size * 0.1, obstacle.size * 0.19, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBranchKnot(obstacle) {
+    const size = obstacle.size;
+    const growthScale = 0.58 + obstacle.growth * 0.42;
+    const sway = Math.sin(obstacle.phase + state.elapsed * 3) * 0.035;
+    ctx.save();
+    ctx.translate(obstacle.x + size / 2, obstacle.y + size / 2);
+    ctx.rotate(obstacle.rotation + sway);
+    ctx.scale(growthScale, growthScale);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.fillStyle = "rgba(25, 34, 24, .38)";
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.36, size * 0.42, size * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#584332";
+    ctx.lineWidth = size * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.46, size * 0.27);
+    ctx.bezierCurveTo(-size * 0.2, size * 0.13, -size * 0.34, -size * 0.1, -size * 0.3, -size * 0.58);
+    ctx.moveTo(size * 0.44, size * 0.27);
+    ctx.bezierCurveTo(size * 0.2, size * 0.12, size * 0.34, -size * 0.08, size * 0.31, -size * 0.55);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#8c6544";
+    ctx.lineWidth = size * 0.11;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.4, -size * 0.28);
+    ctx.bezierCurveTo(-size * 0.18, -size * 0.06, size * 0.17, size * 0.2, size * 0.42, -size * 0.25);
+    ctx.moveTo(size * 0.38, -size * 0.3);
+    ctx.bezierCurveTo(size * 0.12, -size * 0.05, -size * 0.16, size * 0.18, -size * 0.42, -size * 0.22);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(218, 179, 120, .72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.4, -size * 0.28);
+    ctx.bezierCurveTo(-size * 0.18, -size * 0.06, size * 0.17, size * 0.2, size * 0.42, -size * 0.25);
+    ctx.stroke();
+
+    ctx.fillStyle = "#b68b5f";
+    for (let thorn = 0; thorn < 4; thorn += 1) {
+      const thornX = (thorn - 1.5) * size * 0.17;
+      const thornY = thorn % 2 === 0 ? -size * 0.08 : size * 0.08;
+      const direction = thorn % 2 === 0 ? -1 : 1;
+      ctx.beginPath();
+      ctx.moveTo(thornX, thornY);
+      ctx.lineTo(thornX + direction * 7, thornY - 9);
+      ctx.lineTo(thornX + direction * 5, thornY + 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawLeaf(-size * 0.3, -size * 0.58, -0.65, "#a9cf72");
+    drawLeaf(size * 0.31, -size * 0.55, 0.68, "#91bc69");
+    drawLeaf(-size * 0.47, -size * 0.22, -0.9, "#b8d77d");
+    drawLeaf(size * 0.47, -size * 0.25, 0.9, "#b8d77d");
     ctx.restore();
   }
 
