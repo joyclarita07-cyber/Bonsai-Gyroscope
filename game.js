@@ -138,6 +138,10 @@
     return Array.from({ length: LEVEL_CONFIGS[levelNumber].activePlatformCount }, () => 1.15);
   }
 
+  function createRingAngularVelocities(levelNumber) {
+    return Array.from({ length: LEVEL_CONFIGS[levelNumber].activePlatformCount }, () => 0);
+  }
+
   const GARDEN_LAYOUT = [
     { x: 42, y: 306, width: 248, depth: 51, float: 0.7, treeX: 153, scale: 0.89, wood: false, palette: ["#6e9a58", "#82aa61", "#91b36a"] },
     { x: 355, y: 253, width: 206, depth: 43, float: 1.8, treeX: 454, scale: 0.73, wood: true, palette: ["#76965a", "#8cab64", "#9ab970"] },
@@ -179,11 +183,13 @@
     empLockTimer: 0,
     empTargetSwitch: null,
     empLockedSwitch: null,
+    empShockwaves: [],
     switchMessage: "",
     switchMessageTimer: 0,
     platforms: createPlatforms(),
     touchStabilizing: false,
     ringAngles: createRingAngles(1),
+    ringAngularVelocities: createRingAngularVelocities(1),
     gyroMessage: "",
     gyroMessageTimer: 0,
     pruneCooldown: 0,
@@ -250,6 +256,7 @@
     state.switches = createSwitches(state.level);
     state.platforms = createPlatforms();
     state.ringAngles = createRingAngles(state.level);
+    state.ringAngularVelocities = createRingAngularVelocities(state.level);
     state.selectedRing = null;
     state.lastUsedSwitch = null;
     state.empClock = null;
@@ -265,6 +272,7 @@
     state.gyroMessageTimer = 0;
     state.canopyFlashTimer = 0;
     state.joltEffects = [];
+    state.empShockwaves = [];
     state.prunedTips = 0;
     updateLevelIntro();
   }
@@ -332,6 +340,7 @@
     state.dew = [];
     state.particles = [];
     state.joltEffects = [];
+    state.empShockwaves = [];
     joltNotice.hidden = true;
     joltNotice.classList.remove("is-entering");
     canvasWrap.classList.remove("is-jolting");
@@ -350,6 +359,7 @@
     state.platforms = createPlatforms();
     state.touchStabilizing = false;
     state.ringAngles = createRingAngles(state.level);
+    state.ringAngularVelocities = createRingAngularVelocities(state.level);
     state.gyroMessage = "";
     state.gyroMessageTimer = 0;
     state.pruneCooldown = 0;
@@ -876,6 +886,9 @@
     state.empLockedSwitch = state.empTargetSwitch;
     state.empWarningTimer = 0;
     state.empLockTimer = 2.4;
+    const targetX = state.switches[state.empTargetSwitch].x;
+    state.empShockwaves.push({ x: targetX, y: FLOOR - 38, age: 0, duration: 1.7 });
+    addParticle(targetX, FLOOR - 38, "#aeb9ff", 26, 210);
     empNotice.classList.remove("is-entering");
     empNotice.classList.add("is-active");
   }
@@ -1103,6 +1116,8 @@
     state.joltEffects.forEach((effect) => { effect.age += dt; });
     state.joltEffects = state.joltEffects.filter((effect) => effect.age < 1.2);
     updateEmpSystem(dt);
+    state.empShockwaves.forEach((shockwave) => { shockwave.age += dt; });
+    state.empShockwaves = state.empShockwaves.filter((shockwave) => shockwave.age < shockwave.duration);
     state.invulnerable = Math.max(0, state.invulnerable - dt);
     state.switchMessageTimer = Math.max(0, state.switchMessageTimer - dt);
     state.gyroMessageTimer = Math.max(0, state.gyroMessageTimer - dt);
@@ -1112,10 +1127,16 @@
     const selectedRing = state.selectedRing;
     const ringSwitchLocked = selectedRing !== null &&
       state.empLockedSwitch === selectedRing && state.empLockTimer > 0;
-    if (ringDirection !== 0 && selectedRing !== null &&
-      state.switches[selectedRing].active && !ringSwitchLocked) {
-      state.ringAngles[selectedRing] =
-        (state.ringAngles[selectedRing] + ringDirection * 2.4 * dt + Math.PI * 2) % (Math.PI * 2);
+    const ringCanRotate = selectedRing !== null && state.switches[selectedRing].active && !ringSwitchLocked;
+    state.ringAngles.forEach((angle, index) => {
+      const targetVelocity = ringCanRotate && index === selectedRing ? ringDirection * 2.4 : 0;
+      const smoothing = 1 - Math.exp(-24 * dt);
+      const velocity = state.ringAngularVelocities[index] +
+        (targetVelocity - state.ringAngularVelocities[index]) * smoothing;
+      state.ringAngularVelocities[index] = velocity;
+      state.ringAngles[index] = (angle + velocity * dt + Math.PI * 2) % (Math.PI * 2);
+    });
+    if (ringCanRotate && ringDirection !== 0) {
       state.gyroMessage = "";
       state.gyroMessageTimer = 0;
     }
@@ -1410,6 +1431,7 @@
     const powered = state.switches[index].active;
     const locked = state.empLockedSwitch === index && state.empLockTimer > 0;
     const aligned = ringAligned(state.ringAngles[index]);
+    const glowPulse = (Math.sin(state.renderTime * 5 + index) + 1) / 2;
 
     ctx.save();
     ctx.translate(x, y);
@@ -1419,6 +1441,8 @@
       ctx.globalAlpha = powered || selected ? 0.75 : 0.42;
       ctx.strokeStyle = locked ? "#a9b5ff" : colors[index];
       ctx.lineWidth = 1.2;
+      ctx.shadowColor = locked ? "#a9b5ff" : powered || selected ? colors[index] : "transparent";
+      ctx.shadowBlur = powered || selected ? 4 + glowPulse * 5 : 0;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.ellipse(0, 0, 19, 32, 0, 0, Math.PI * 2);
@@ -1434,9 +1458,12 @@
     ctx.globalAlpha = selected || powered ? 1 : 0.72;
     ctx.strokeStyle = locked ? "#a9b5ff" : selected ? "#eaffb5" : colors[index];
     ctx.lineWidth = selected ? 2.8 : 1.8;
+    ctx.shadowColor = locked ? "#a9b5ff" : selected ? "#eaffb5" : powered ? "#bde879" : "transparent";
+    ctx.shadowBlur = selected ? 9 + glowPulse * 6 : powered ? 5 + glowPulse * 4 : 0;
     ctx.beginPath();
     ctx.ellipse(0, 0, 28, 17, 0, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.shadowBlur = 0;
     ctx.fillStyle = aligned ? "#eaffb5" : colors[index];
     ctx.beginPath();
     ctx.arc(28, 0, selected ? 4.5 : 3, 0, Math.PI * 2);
@@ -1473,12 +1500,35 @@
     });
   }
 
+  function drawEmpShockwaves() {
+    if (state.mode !== "running" && state.mode !== "paused") return;
+    state.empShockwaves.forEach((shockwave) => {
+      [0, 0.24, 0.48].forEach((delay, index) => {
+        const progress = (shockwave.age - delay) / (shockwave.duration - delay);
+        if (progress < 0 || progress > 1) return;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = (1 - progress) * 0.82;
+        ctx.strokeStyle = index === 1 ? "#bbc5ff" : "#8fa8ff";
+        ctx.lineWidth = 3.6 - progress * 1.8;
+        ctx.shadowColor = "#8fa8ff";
+        ctx.shadowBlur = 12 * (1 - progress);
+        ctx.beginPath();
+        ctx.arc(shockwave.x, shockwave.y, 18 + progress * 900, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    });
+  }
+
   function drawGardenGlow(x, y) {
-    const glow = ctx.createRadialGradient(x, y, 4, x, y, 96);
+    const pulse = 0.88 + Math.sin(state.renderTime * 4 + x * 0.01) * 0.12;
+    const radius = 96 * pulse;
+    const glow = ctx.createRadialGradient(x, y, 4, x, y, radius);
     glow.addColorStop(0, "rgba(222, 248, 157, .37)");
     glow.addColorStop(1, "rgba(222, 248, 157, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(x - 100, y - 100, 200, 200);
+    ctx.fillRect(x - radius - 4, y - radius - 4, radius * 2 + 8, radius * 2 + 8);
   }
 
   function drawGimbalArray(x, y) {
@@ -1504,15 +1554,19 @@
     rings.slice(0, state.ringAngles.length).forEach((ring, index) => {
       const powered = state.switches[index].active;
       const selected = state.selectedRing === index;
+      const glowPulse = (Math.sin(state.renderTime * 5 + index) + 1) / 2;
       ctx.save();
       ctx.rotate(state.ringAngles[index] + ring.tilt);
       ctx.strokeStyle = selected ? "#eaffb5" : ring.color;
       ctx.globalAlpha = selected ? 1 : powered ? 0.9 : 0.52;
       ctx.lineWidth = selected ? 3 : powered ? 2.2 : 1.6;
+      ctx.shadowColor = selected ? "#eaffb5" : powered ? ring.marker : "transparent";
+      ctx.shadowBlur = selected ? 10 + glowPulse * 6 : powered ? 5 + glowPulse * 4 : 0;
       if (index === 2) ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.ellipse(0, 0, ring.radiusX, ring.radiusY, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.shadowBlur = 0;
       ctx.setLineDash([]);
 
       ctx.fillStyle = ringAligned(state.ringAngles[index]) ? "#eaffb5" : selected ? "#eaffb5" : ring.marker;
@@ -1630,6 +1684,7 @@
   function drawMiniTree(x, groundY, scale, palette, prunedTips) {
     ctx.save();
     ctx.translate(x, groundY);
+    ctx.rotate(Math.sin(state.renderTime * 0.9 + x * 0.01) * 0.018);
     ctx.scale(scale, scale);
     ctx.lineCap = "round";
 
@@ -1760,12 +1815,14 @@
       const active = gardenSwitch.active;
       const locked = state.empLockedSwitch === index && state.empLockTimer > 0;
       const warned = state.empTargetSwitch === index && state.empWarningTimer > 0;
+      const pulse = (Math.sin(time * 5 + index * 1.7) + 1) / 2;
       if (active) {
-        const glow = ctx.createRadialGradient(x, FLOOR - 23, 2, x, FLOOR - 23, 44);
-        glow.addColorStop(0, "rgba(214, 246, 145, .38)");
+        const radius = 40 + pulse * 12;
+        const glow = ctx.createRadialGradient(x, FLOOR - 23, 2, x, FLOOR - 23, radius);
+        glow.addColorStop(0, `rgba(214, 246, 145, ${0.28 + pulse * 0.18})`);
         glow.addColorStop(1, "rgba(214, 246, 145, 0)");
         ctx.fillStyle = glow;
-        ctx.fillRect(x - 46, FLOOR - 69, 92, 92);
+        ctx.fillRect(x - radius, FLOOR - 23 - radius, radius * 2, radius * 2);
       }
 
       ctx.fillStyle = "#5b604a";
@@ -1773,9 +1830,12 @@
       ctx.fillStyle = "#8b8061";
       ctx.fillRect(x - 15, FLOOR - 20, 30, 7);
       ctx.fillStyle = locked ? "#a9b5ff" : active ? "#bde879" : "#b47d59";
+      ctx.shadowColor = locked || warned ? "#a9b5ff" : active ? "#bde879" : "transparent";
+      ctx.shadowBlur = locked || warned ? 8 + pulse * 8 : active ? 9 + pulse * 7 : 0;
       ctx.beginPath();
       ctx.arc(x, FLOOR - 22, 7, 0, Math.PI * 2);
       ctx.fill();
+      ctx.shadowBlur = 0;
 
       ctx.strokeStyle = locked ? "#c4ccff" : "#d6c393";
       ctx.lineWidth = 3;
@@ -1788,12 +1848,13 @@
       ctx.beginPath();
       ctx.arc(x + (active ? 6 : -6), FLOOR - 38, 4, 0, Math.PI * 2);
       ctx.fill();
+      ctx.shadowBlur = 0;
 
-      if (locked || warned) {
-        ctx.strokeStyle = locked ? "#c2cbff" : "#d8d1ff";
-        ctx.lineWidth = locked ? 2.5 : 1.8;
+      if (locked || warned || active) {
+        ctx.strokeStyle = locked ? "#c2cbff" : warned ? "#d8d1ff" : "#d5f39d";
+        ctx.lineWidth = locked ? 2.5 : active ? 1.8 : 1.5;
         ctx.beginPath();
-        ctx.arc(x, FLOOR - 38, 13 + (warned ? Math.sin(time * 8) * 2 : 0), 0, Math.PI * 2);
+        ctx.arc(x, FLOOR - 38, 13 + ((warned || active) ? Math.sin(time * 8 + index) * 2 : 0), 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -2090,6 +2151,7 @@
 
   function render(time) {
     drawBackground(time);
+    drawEmpShockwaves();
     drawJoltEffects(time);
     drawSwitches(time);
     state.dew.forEach((drop) => drawDew(drop, time));
