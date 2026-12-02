@@ -2453,12 +2453,17 @@
     drawDew({ x, y, radius: 11, phase: time }, time);
   }
 
+  let lastRenderedMode = null;
+
   function frame(timestamp) {
     const dt = state.previousTime ? Math.max(0, Math.min((timestamp - state.previousTime) / 1000, 0.04)) : 0;
     state.previousTime = timestamp;
     if (state.mode !== "paused") state.renderTime = timestamp / 1000;
     update(dt);
-    render(state.renderTime);
+    if (state.mode !== "paused" || lastRenderedMode !== "paused") {
+      render(state.renderTime);
+    }
+    lastRenderedMode = state.mode;
     requestAnimationFrame(frame);
   }
 
