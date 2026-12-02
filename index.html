@@ -87,7 +87,15 @@
               <p class="screen-note" id="screen-note">ONE GYRO RING · ONE TERRACE TO STEADY</p>
             </div>
           </div>
-          <div class="pause-indicator" id="pause-indicator" hidden>PAUSED <span>·</span> PRESS P TO RESUME</div>
+          <section class="screen pause-screen" id="pause-indicator" aria-labelledby="pause-title" hidden>
+            <div class="screen-card">
+              <h2 id="pause-title">Paused</h2>
+              <div class="pause-actions">
+                <button class="play-button" id="resume-button" type="button">RESUME</button>
+                <button class="play-button" id="restart-button" type="button">RESTART LEVEL</button>
+              </div>
+            </div>
+          </section>
           <div class="canopy-hud" id="canopy-hud" hidden aria-label="Canopy gyroscope status">
             <div class="canopy-hud-heading"><span class="canopy-dot"></span><span id="canopy-hud-label">CANOPY GYRO · OFF</span><strong id="canopy-angle">---°</strong></div>
             <div class="canopy-hud-feedback" id="canopy-feedback">E AT THE SWITCH TO POWER THE RING</div>
@@ -112,7 +120,7 @@
             <span class="control-group"><kbd>←</kbd><kbd>→</kbd><span>MOVE</span></span>
             <span class="control-group"><kbd>SPACE</kbd><span>JUMP</span></span>
             <span class="control-group"><kbd>E</kbd><span id="switch-control-label">POWER RING</span></span>
-            <span class="control-group"><kbd>P</kbd><span>PAUSE</span></span>
+            <button class="control-group pause-button" id="pause-button" type="button" aria-keyshortcuts="P" disabled><kbd aria-hidden="true">P</kbd><span>PAUSE</span></button>
             <span class="control-group"><kbd>J</kbd><kbd>L</kbd><span>ROTATE</span></span>
             <span class="control-group"><kbd>K</kbd><span>PRUNE</span></span>
             <span class="control-group"><kbd>SHIFT</kbd><span>STEADY</span></span>

@@ -10,6 +10,9 @@
   const screenNote = document.getElementById("screen-note");
   const playButton = document.getElementById("play-button");
   const pauseIndicator = document.getElementById("pause-indicator");
+  const pauseButton = document.getElementById("pause-button");
+  const resumeButton = document.getElementById("resume-button");
+  const restartButton = document.getElementById("restart-button");
   const scoreDisplay = document.getElementById("score");
   const bestDisplay = document.getElementById("best-score");
   const soundToggle = document.getElementById("sound-toggle");
@@ -339,6 +342,7 @@
     keys.clear();
     state.score = 0;
     state.elapsed = 0;
+    state.previousTime = performance.now();
     state.spawnClock = level.initialSpawnDelay;
     state.joltClock = level.initialJoltDelay;
     state.joltTimer = 0;
@@ -383,22 +387,26 @@
     state.mode = "running";
     screen.classList.add("is-hidden");
     pauseIndicator.hidden = true;
+    pauseButton.disabled = false;
     playButton.blur();
+    restartButton.blur();
     playTone(520, 0.07);
   }
 
   function showGameOver() {
     state.mode = "gameover";
+    pauseButton.disabled = true;
     empNotice.hidden = true;
     joltNotice.hidden = true;
     canvasWrap.classList.remove("is-jolting");
-    screenKicker.textContent = "A LOVELY LITTLE RUN";
+    screenKicker.textContent = "LEVEL FAILED";
     screenTitle.innerHTML = `Grove<br><span>resting.</span>`;
-    screenCopy.innerHTML = `You gathered <strong>${formatScore(state.score)}</strong> dew drops.<br>Every little bit of growing counts.`;
-    screenNote.textContent = "YOUR GROVE WILL BE RIGHT HERE.";
-    playButton.innerHTML = `GROW AGAIN <span aria-hidden="true">↗</span>`;
+    screenCopy.innerHTML = `You hit an obstacle and gathered <strong>${formatScore(state.score)}</strong> dew drops.`;
+    screenNote.textContent = "RESTART THIS LEVEL TO TRY AGAIN";
+    playButton.innerHTML = `RETRY LEVEL 0${state.level} <span aria-hidden="true">↗</span>`;
     screen.classList.remove("is-hidden");
     pauseIndicator.hidden = true;
+    playButton.focus();
     if (state.score > state.best) {
       state.best = state.score;
       bestDisplay.textContent = formatScore(state.best);
@@ -410,6 +418,7 @@
   function completeLevel() {
     const nextLevel = Math.min(3, state.level + 1);
     state.mode = "levelcomplete";
+    pauseButton.disabled = true;
     state.unlockedLevel = Math.max(state.unlockedLevel, nextLevel);
     saveUnlockedLevel();
     empNotice.hidden = true;
@@ -433,6 +442,7 @@
       : `REPLAY LEVEL 03 <span aria-hidden="true">↗</span>`;
     screen.classList.remove("is-hidden");
     pauseIndicator.hidden = true;
+    playButton.focus();
     if (state.score > state.best) {
       state.best = state.score;
       bestDisplay.textContent = formatScore(state.best);
@@ -455,8 +465,10 @@
       pauseIndicator.hidden = false;
       keys.clear();
       state.touchStabilizing = false;
+      resumeButton.focus();
     } else if (state.mode === "paused") {
       state.mode = "running";
+      resumeButton.blur();
       pauseIndicator.hidden = true;
       state.previousTime = performance.now();
     }
@@ -2347,9 +2359,9 @@
   }
 
   function frame(timestamp) {
-    const dt = state.previousTime ? Math.min((timestamp - state.previousTime) / 1000, 0.04) : 0;
+    const dt = state.previousTime ? Math.max(0, Math.min((timestamp - state.previousTime) / 1000, 0.04)) : 0;
     state.previousTime = timestamp;
-    state.renderTime = timestamp / 1000;
+    if (state.mode !== "paused") state.renderTime = timestamp / 1000;
     update(dt);
     render(state.renderTime);
     requestAnimationFrame(frame);
@@ -2357,6 +2369,9 @@
 
   levelToggleButton.addEventListener("click", toggleLevel);
   playButton.addEventListener("click", startSelectedLevel);
+  pauseButton.addEventListener("click", togglePause);
+  resumeButton.addEventListener("click", togglePause);
+  restartButton.addEventListener("click", resetGame);
   gyroToggle.addEventListener("click", toggleGyroscope);
   interactButton.addEventListener("click", interactWithSwitch);
   jumpButton.addEventListener("pointerdown", (event) => {
@@ -2387,10 +2402,11 @@
 
   window.addEventListener("keydown", (event) => {
     const code = event.code;
+    if ((code === "Enter" || code === "Space") && event.target instanceof HTMLButtonElement) return;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(code)) event.preventDefault();
     if (state.mode === "running" && ["KeyJ", "KeyL", "KeyK"].includes(code)) event.preventDefault();
-    if (code === "KeyP" && (state.mode === "running" || state.mode === "paused")) {
-      togglePause();
+    if (code === "KeyP") {
+      if (!event.repeat) togglePause();
       return;
     }
     if (code === "KeyK" && state.mode === "running" && !event.repeat) {
@@ -2402,7 +2418,12 @@
       interactWithSwitch();
       return;
     }
-    if ((code === "Enter" || code === "Space") &&
+    if (code === "KeyR" && !event.repeat &&
+      ["running", "paused", "gameover"].includes(state.mode)) {
+      resetGame();
+      return;
+    }
+    if ((code === "Enter" || code === "Space") && !event.repeat &&
       (state.mode === "title" || state.mode === "gameover" || state.mode === "levelcomplete")) {
       startSelectedLevel();
       return;
