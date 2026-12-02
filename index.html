@@ -19,9 +19,15 @@
           <span>LITTLE<span class="brand-light">GROVE</span></span>
         </a>
         <div class="edition">A POCKET-SIZED ARCADE</div>
-        <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="false" aria-label="Toggle sound effects">
-          <span class="sound-icon" aria-hidden="true">♫</span><span id="sound-label">SOUND OFF</span>
-        </button>
+        <div class="top-actions">
+          <button class="gyro-toggle" id="gyro-toggle" type="button" aria-pressed="false" aria-label="Enable gyroscope movement">
+            <span class="gyro-icon" aria-hidden="true">◉</span><span id="gyro-label">TILT OFF</span>
+          </button>
+          <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="false" aria-label="Toggle sound effects">
+            <span class="sound-icon" aria-hidden="true">♫</span><span id="sound-label">SOUND OFF</span>
+          </button>
+        </div>
+        <span class="sr-only" id="gyro-status" role="status" aria-live="polite"></span>
       </header>
 
       <section class="game-card" aria-label="Bonsai Dash game">
@@ -38,17 +44,19 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move with left and right arrows or A and D, jump with Space or Up, pause with P."></canvas>
+          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move with left and right arrows or A and D, jump with Space or Up, press E near switches, or enable tilt controls. Pause with P."></canvas>
           <div class="screen" id="screen">
             <div class="screen-card">
               <span class="screen-kicker" id="screen-kicker">A LITTLE ROOM TO GROW</span>
               <h2 id="screen-title">Find your<br><span>groove.</span></h2>
-              <p id="screen-copy">Gather glowing dew. Leap over the tumbleweeds.<br>See how long your little grove can thrive.</p>
+              <p id="screen-copy">Gather glowing dew, leap over tumbleweeds, and press E beside a switch to wake the terraces.<br>On mobile, turn on tilt controls above.</p>
               <button class="play-button" id="play-button" type="button">LET'S PLAY <span aria-hidden="true">↗</span></button>
               <p class="screen-note" id="screen-note">NO RUSH. JUST ONE MORE ROUND.</p>
             </div>
           </div>
           <div class="pause-indicator" id="pause-indicator" hidden>PAUSED <span>·</span> PRESS P TO RESUME</div>
+          <button class="interact-button" id="interact-button" type="button" hidden>WAKE TERRACE <kbd>E</kbd></button>
+          <button class="jump-button" id="jump-button" type="button" aria-label="Jump" hidden>JUMP <span aria-hidden="true">↑</span></button>
           <div class="canvas-label"><span class="label-dot"></span> GROVE 01 <span class="label-separator">/</span> EVERGREEN</div>
         </div>
 
@@ -57,6 +65,7 @@
             <span class="footer-label">HOW TO PLAY</span>
             <span class="control-group"><kbd>←</kbd><kbd>→</kbd><span>MOVE</span></span>
             <span class="control-group"><kbd>SPACE</kbd><span>JUMP</span></span>
+            <span class="control-group"><kbd>E</kbd><span>SWITCH</span></span>
             <span class="control-group"><kbd>P</kbd><span>PAUSE</span></span>
           </div>
           <div class="footer-motto"><span class="motto-sprout">✳</span> GROW AT YOUR OWN PACE</div>

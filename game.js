@@ -14,12 +14,21 @@
   const bestDisplay = document.getElementById("best-score");
   const soundToggle = document.getElementById("sound-toggle");
   const soundLabel = document.getElementById("sound-label");
+  const gyroToggle = document.getElementById("gyro-toggle");
+  const gyroLabel = document.getElementById("gyro-label");
+  const gyroStatus = document.getElementById("gyro-status");
+  const interactButton = document.getElementById("interact-button");
+  const jumpButton = document.getElementById("jump-button");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const FLOOR = 447;
   const GRAVITY = 1550;
   const keys = new Set();
+  function createSwitches() {
+    return [285, 570, 835].map((x) => ({ x, active: false }));
+  }
+
   const state = {
     mode: "title",
     score: 0,
@@ -29,6 +38,13 @@
     invulnerable: 0,
     sound: false,
     audio: null,
+    gyroEnabled: false,
+    tilt: 0,
+    gammaNeutral: null,
+    orientationTimeout: null,
+    switches: createSwitches(),
+    switchMessage: "",
+    switchMessageTimer: 0,
     previousTime: 0,
     player: null,
     obstacles: [],
@@ -76,7 +92,14 @@
     state.obstacles = [];
     state.dew = [];
     state.particles = [];
-    state.player = { x: 142, y: FLOOR - 52, vy: 0, width: 43, height: 52, grounded: true };
+    state.switches = createSwitches();
+    state.switchMessage = "";
+    state.switchMessageTimer = 0;
+    interactButton.hidden = true;
+    state.player = {
+      x: 142, y: FLOOR - 52, vy: 0, width: 43, height: 52,
+      grounded: true, facing: 1, moving: false
+    };
     scoreDisplay.textContent = formatScore(0);
     state.mode = "running";
     screen.classList.add("is-hidden");
@@ -111,6 +134,113 @@
       state.mode = "running";
       pauseIndicator.hidden = true;
       state.previousTime = performance.now();
+    }
+  }
+
+  function setGyroscopeState(enabled, label, message) {
+    state.gyroEnabled = enabled;
+    gyroLabel.textContent = label;
+    gyroToggle.setAttribute("aria-pressed", String(enabled));
+    gyroToggle.setAttribute("aria-label", message);
+    gyroStatus.textContent = message;
+  }
+
+  function handleDeviceOrientation(event) {
+    if (typeof event.gamma !== "number") {
+      state.tilt = 0;
+      return;
+    }
+    if (state.gammaNeutral === null) state.gammaNeutral = event.gamma;
+    if (state.gammaNeutral !== null && state.orientationTimeout !== null) {
+      window.clearTimeout(state.orientationTimeout);
+      state.orientationTimeout = null;
+    }
+    const difference = event.gamma - state.gammaNeutral;
+    const deadZone = 3;
+    const adjusted = Math.sign(difference) * Math.max(0, Math.abs(difference) - deadZone);
+    state.tilt = Math.max(-1, Math.min(1, adjusted / 20));
+  }
+
+  async function toggleGyroscope() {
+    if (state.gyroEnabled) {
+      window.removeEventListener("deviceorientation", handleDeviceOrientation);
+      if (state.orientationTimeout !== null) window.clearTimeout(state.orientationTimeout);
+      state.orientationTimeout = null;
+      state.tilt = 0;
+      state.gammaNeutral = null;
+      setGyroscopeState(false, "TILT OFF", "Gyroscope movement disabled. Use the arrow keys or A and D.");
+      return;
+    }
+
+    const orientationApi = window.DeviceOrientationEvent;
+    if (typeof orientationApi === "undefined") {
+      setGyroscopeState(false, "NO GYRO", "Gyroscope movement is not available in this browser.");
+      return;
+    }
+
+    try {
+      if (typeof orientationApi.requestPermission === "function") {
+        const permission = await orientationApi.requestPermission();
+        if (permission !== "granted") {
+          setGyroscopeState(false, "TILT DENIED", "Gyroscope permission was not granted.");
+          return;
+        }
+      }
+      state.gammaNeutral = null;
+      state.tilt = 0;
+      window.addEventListener("deviceorientation", handleDeviceOrientation);
+      setGyroscopeState(true, "TILT ON", "Gyroscope movement enabled. Tilt left or right to move.");
+      state.orientationTimeout = window.setTimeout(() => {
+        if (state.gyroEnabled && state.gammaNeutral === null) {
+          window.removeEventListener("deviceorientation", handleDeviceOrientation);
+          state.tilt = 0;
+          state.orientationTimeout = null;
+          setGyroscopeState(false, "NO GYRO", "No gyroscope data detected. Keyboard controls remain available.");
+        }
+      }, 2000);
+    } catch (error) {
+      console.warn("Gyroscope movement could not be enabled.", error);
+      setGyroscopeState(false, "TILT ERROR", "Gyroscope movement could not be enabled. Check device permissions.");
+    }
+  }
+
+  function findNearbySwitch() {
+    if (!state.player || !state.player.grounded) return null;
+    const playerCenter = state.player.x + state.player.width / 2;
+    return state.switches.find((gardenSwitch) => Math.abs(playerCenter - gardenSwitch.x) < 62) || null;
+  }
+
+  function interactWithSwitch() {
+    const gardenSwitch = findNearbySwitch();
+    if (!gardenSwitch) return;
+    gardenSwitch.active = !gardenSwitch.active;
+    if (gardenSwitch.active) {
+      state.score += 1;
+      scoreDisplay.textContent = formatScore(state.score);
+      addParticle(gardenSwitch.x, FLOOR - 19, "#d5f39d", 14, 105);
+      playTone(680, 0.11);
+      state.switchMessage = "TERRACE AWAKENED";
+    } else {
+      playTone(300, 0.09);
+      state.switchMessage = "TERRACE AT REST";
+    }
+    state.switchMessageTimer = 1.6;
+  }
+
+  function jump() {
+    if (state.mode !== "running" || !state.player.grounded) return;
+    state.player.vy = -640;
+    state.player.grounded = false;
+    addParticle(state.player.x + state.player.width / 2, FLOOR - 5, "#c6e6a1", 5, 65);
+    playTone(430, 0.06);
+  }
+
+  function updateInteractButton() {
+    const gardenSwitch = state.mode === "running" ? findNearbySwitch() : null;
+    interactButton.hidden = !gardenSwitch;
+    if (gardenSwitch) {
+      interactButton.firstChild.textContent = gardenSwitch.active ? "REST TERRACE " : "WAKE TERRACE ";
+      interactButton.setAttribute("aria-label", gardenSwitch.active ? "Turn off the garden switch" : "Activate the garden switch");
     }
   }
 
@@ -183,6 +313,7 @@
     if (state.mode !== "running") return;
     state.elapsed += dt;
     state.invulnerable = Math.max(0, state.invulnerable - dt);
+    state.switchMessageTimer = Math.max(0, state.switchMessageTimer - dt);
     state.spawnClock -= dt;
     if (state.spawnClock <= 0) {
       spawnThings();
@@ -190,10 +321,14 @@
     }
 
     const player = state.player;
-    const movingLeft = keys.has("ArrowLeft") || keys.has("KeyA");
-    const movingRight = keys.has("ArrowRight") || keys.has("KeyD");
-    if (movingLeft) player.x -= 330 * dt;
-    if (movingRight) player.x += 330 * dt;
+    const keyboardDirection = (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) -
+      (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
+    const direction = keyboardDirection || (state.gyroEnabled ? state.tilt : 0);
+    player.moving = Math.abs(direction) > 0.1;
+    if (player.moving) {
+      player.x += direction * 330 * dt;
+      player.facing = Math.sign(direction);
+    }
     player.x = Math.max(28, Math.min(WIDTH - player.width - 26, player.x));
     player.vy += GRAVITY * dt;
     player.y += player.vy * dt;
@@ -332,9 +467,10 @@
       { x: 665, y: 313, width: 263, depth: 49, float: 2.6, treeX: 794, scale: 1, wood: true, palette: ["#658f55", "#7da45e", "#8eb16a"] }
     ];
 
-    gardens.forEach((garden) => {
+    gardens.forEach((garden, index) => {
       const bob = Math.sin(time * 0.7 + garden.float) * 2.5;
       const y = garden.y + bob;
+      if (state.switches[index] && state.switches[index].active) drawGardenGlow(garden.treeX, y - 42);
       drawFloatingIsland(garden.x, y, garden.width, garden.depth, garden.wood, garden.float);
       drawMiniTree(garden.treeX, y - 2, garden.scale, garden.palette);
       drawStone(garden.x + garden.width * 0.18, y + 3, 13, "#a9a58a");
@@ -345,6 +481,14 @@
 
     drawFloatingPebble(318, 342 + Math.sin(time * 0.9) * 4, 17);
     drawFloatingPebble(614, 220 + Math.sin(time * 0.8 + 1) * 5, 12);
+  }
+
+  function drawGardenGlow(x, y) {
+    const glow = ctx.createRadialGradient(x, y, 4, x, y, 96);
+    glow.addColorStop(0, "rgba(222, 248, 157, .37)");
+    glow.addColorStop(1, "rgba(222, 248, 157, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 100, y - 100, 200, 200);
   }
 
   function drawFloatingIsland(x, y, width, depth, wooden, phase) {
@@ -548,21 +692,84 @@
     drawStone(917, FLOOR + 3, 9, "#a7a184");
   }
 
+  function drawSwitches(time) {
+    const nearby = state.mode === "running" ? findNearbySwitch() : null;
+    state.switches.forEach((gardenSwitch) => {
+      const x = gardenSwitch.x;
+      const active = gardenSwitch.active;
+      if (active) {
+        const glow = ctx.createRadialGradient(x, FLOOR - 23, 2, x, FLOOR - 23, 44);
+        glow.addColorStop(0, "rgba(214, 246, 145, .38)");
+        glow.addColorStop(1, "rgba(214, 246, 145, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - 46, FLOOR - 69, 92, 92);
+      }
+
+      ctx.fillStyle = "#5b604a";
+      ctx.fillRect(x - 20, FLOOR - 15, 40, 16);
+      ctx.fillStyle = "#8b8061";
+      ctx.fillRect(x - 15, FLOOR - 20, 30, 7);
+      ctx.fillStyle = active ? "#bde879" : "#b47d59";
+      ctx.beginPath();
+      ctx.arc(x, FLOOR - 22, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#d6c393";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x, FLOOR - 24);
+      ctx.lineTo(x + (active ? 6 : -6), FLOOR - 37);
+      ctx.stroke();
+      ctx.fillStyle = active ? "#e5f7ad" : "#d59e70";
+      ctx.beginPath();
+      ctx.arc(x + (active ? 6 : -6), FLOOR - 38, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (nearby === gardenSwitch) {
+        ctx.fillStyle = "rgba(16, 34, 26, .86)";
+        ctx.fillRect(x - 43, FLOOR - 61, 86, 16);
+        ctx.fillStyle = "#e3efda";
+        ctx.font = '9px "DM Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.fillText(active ? "E  TO REST" : "E  TO WAKE", x, FLOOR - 50);
+      }
+    });
+
+    if (state.switchMessageTimer > 0) {
+      ctx.globalAlpha = Math.min(1, state.switchMessageTimer * 2);
+      ctx.fillStyle = "rgba(17, 38, 29, .75)";
+      ctx.fillRect(WIDTH / 2 - 88, 22, 176, 26);
+      ctx.fillStyle = "#d8efa9";
+      ctx.font = '10px "DM Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.fillText(state.switchMessage, WIDTH / 2, 39);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function drawPlayer(time) {
     if (!state.player) return;
     const player = state.player;
     if (state.invulnerable > 0 && Math.floor(state.invulnerable * 12) % 2 === 0) return;
     const x = player.x;
     const y = player.y;
-    const run = state.mode === "running" ? Math.sin(time * 13) * 2.5 : 0;
+    const running = player.moving && player.grounded;
+    const run = running ? Math.sin(time * 15) * 2.5 : Math.sin(time * 2.5) * 0.8;
+    const leafSway = Math.sin(time * (running ? 13 : 2.6)) * (running ? 0.12 : 0.055);
+    const jumpHeight = Math.max(0, FLOOR - (y + player.height));
     ctx.save();
     ctx.translate(x + player.width / 2, y + player.height / 2);
+    ctx.rotate(running ? Math.sin(time * 15) * 0.045 : player.grounded ? 0 : -player.vy / 10000);
+    ctx.scale(player.facing, 1);
 
     ctx.fillStyle = "rgba(12, 25, 20, .22)";
     ctx.beginPath();
-    ctx.ellipse(0, player.height / 2 + 3, 29, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, player.height / 2 + jumpHeight + 3, Math.max(13, 29 - jumpHeight * 0.12), 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.save();
+    ctx.rotate(leafSway);
     ctx.strokeStyle = "#745841";
     ctx.lineWidth = 5;
     ctx.lineCap = "round";
@@ -580,6 +787,7 @@
     drawLeaf(-4, -35, 0.5, "#b8da7d");
     drawLeaf(13, -24, -0.1, "#83b76e");
     drawLeaf(5, -12, 0.8, "#a8cf72");
+    ctx.restore();
 
     ctx.fillStyle = "#d77d59";
     ctx.beginPath();
@@ -671,10 +879,13 @@
 
   function render(time) {
     drawBackground(time);
+    drawSwitches(time);
     state.dew.forEach((drop) => drawDew(drop, time));
     state.obstacles.forEach(drawObstacle);
     drawPlayer(time);
     drawParticles();
+    updateInteractButton();
+    jumpButton.hidden = state.mode !== "running";
     if (state.mode === "title") drawDemoDew(time);
   }
 
@@ -693,6 +904,12 @@
   }
 
   playButton.addEventListener("click", resetGame);
+  gyroToggle.addEventListener("click", toggleGyroscope);
+  interactButton.addEventListener("click", interactWithSwitch);
+  jumpButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    jump();
+  });
   soundToggle.addEventListener("click", () => {
     state.sound = !state.sound;
     soundToggle.setAttribute("aria-pressed", String(state.sound));
@@ -707,22 +924,25 @@
       togglePause();
       return;
     }
+    if (code === "KeyE" && state.mode === "running" && !event.repeat) {
+      event.preventDefault();
+      interactWithSwitch();
+      return;
+    }
     if ((code === "Enter" || code === "Space") && (state.mode === "title" || state.mode === "gameover")) {
       resetGame();
       return;
     }
-    if ((code === "ArrowUp" || code === "Space" || code === "KeyW") &&
-        state.mode === "running" && state.player.grounded && !event.repeat) {
-      state.player.vy = -640;
-      state.player.grounded = false;
-      addParticle(state.player.x + state.player.width / 2, FLOOR - 5, "#c6e6a1", 5, 65);
-      playTone(430, 0.06);
-    }
+    if ((code === "ArrowUp" || code === "Space" || code === "KeyW") && !event.repeat) jump();
     keys.add(code);
   });
 
   window.addEventListener("keyup", (event) => keys.delete(event.code));
-  window.addEventListener("blur", () => keys.clear());
+  window.addEventListener("blur", () => {
+    keys.clear();
+    state.tilt = 0;
+    state.gammaNeutral = null;
+  });
 
   makeScenery();
   requestAnimationFrame(frame);
