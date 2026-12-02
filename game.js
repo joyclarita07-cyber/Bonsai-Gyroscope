@@ -171,6 +171,13 @@
     invulnerable: 0,
     sound: false,
     audio: null,
+    audioMaster: null,
+    ambientGain: null,
+    ambientSources: [],
+    ambientNodes: [],
+    ambientTimer: null,
+    gyroSoundCooldown: 0,
+    platformSoundCooldown: 0,
     gyroEnabled: false,
     tilt: 0,
     gammaNeutral: null,
@@ -336,6 +343,8 @@
     state.joltClock = level.initialJoltDelay;
     state.joltTimer = 0;
     state.invulnerable = 0;
+    state.gyroSoundCooldown = 0;
+    state.platformSoundCooldown = 0;
     state.obstacles = [];
     state.dew = [];
     state.particles = [];
@@ -563,10 +572,10 @@
       state.score += 1;
       scoreDisplay.textContent = formatScore(state.score);
       addParticle(gardenSwitch.x, FLOOR - 19, "#d5f39d", 14, 105);
-      playTone(680, 0.11);
+      playSwitchSound(true);
       state.switchMessage = `${deviceName} ${switchIndex + 1} ON · PLATFORM STEADY`;
     } else {
-      playTone(300, 0.09);
+      playSwitchSound(false);
       state.switchMessage = `${deviceName} ${switchIndex + 1} OFF`;
     }
     state.switchMessageTimer = 1.6;
@@ -889,6 +898,9 @@
     const targetX = state.switches[state.empTargetSwitch].x;
     state.empShockwaves.push({ x: targetX, y: FLOOR - 38, age: 0, duration: 1.7 });
     addParticle(targetX, FLOOR - 38, "#aeb9ff", 26, 210);
+    playTone(220, 0.48, { type: "sawtooth", volume: 0.075 });
+    playTone(440, 0.42, { type: "triangle", volume: 0.035 });
+    playFilteredNoise(0.38, 1250, 0.035);
     empNotice.classList.remove("is-entering");
     empNotice.classList.add("is-active");
   }
@@ -917,6 +929,7 @@
     if (state.empClock <= 0) {
       state.empTargetSwitch = state.lastUsedSwitch;
       state.empWarningTimer = 1.2;
+      playEmpWarning();
       empNotice.classList.remove("is-active", "is-entering");
       void empNotice.offsetWidth;
       empNotice.classList.add("is-entering");
@@ -1009,26 +1022,171 @@
     }
   }
 
-  function playTone(frequency, duration) {
+  function getAudioContext() {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return null;
+    state.audio = state.audio || new AudioContextConstructor();
+    if (!state.audioMaster) {
+      state.audioMaster = state.audio.createGain();
+      state.audioMaster.gain.value = 0.65;
+      state.audioMaster.connect(state.audio.destination);
+    }
+    if (state.audio.state === "suspended") {
+      state.audio.resume().catch((error) => console.warn("Audio could not be resumed.", error));
+    }
+    return state.audio;
+  }
+
+  function playTone(frequency, duration, options = {}) {
     if (!state.sound) return;
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      state.audio = state.audio || new AudioContext();
-      if (state.audio.state === "suspended") state.audio.resume();
+      const audio = getAudioContext();
+      if (!audio) return;
       const oscillator = state.audio.createOscillator();
       const gain = state.audio.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.06, state.audio.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, state.audio.currentTime + duration);
+      const startAt = audio.currentTime + (options.delay || 0);
+      const peak = options.volume === undefined ? 0.06 : options.volume;
+      oscillator.type = options.type || "sine";
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      gain.gain.setValueAtTime(0.001, startAt);
+      gain.gain.exponentialRampToValueAtTime(peak, startAt + Math.min(0.025, duration * 0.2));
+      gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
       oscillator.connect(gain);
-      gain.connect(state.audio.destination);
-      oscillator.start();
-      oscillator.stop(state.audio.currentTime + duration);
+      gain.connect(state.audioMaster);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        gain.disconnect();
+      };
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration);
     } catch (error) {
       console.warn("Sound effects could not be played.", error);
     }
+  }
+
+  function playFilteredNoise(duration, cutoff, volume) {
+    if (!state.sound) return;
+    try {
+      const audio = getAudioContext();
+      if (!audio) return;
+      const frameCount = Math.ceil(audio.sampleRate * duration);
+      const buffer = audio.createBuffer(1, frameCount, audio.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let index = 0; index < frameCount; index += 1) {
+        samples[index] = Math.random() * 2 - 1;
+      }
+
+      const source = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const gain = audio.createGain();
+      source.buffer = buffer;
+      filter.type = "lowpass";
+      filter.frequency.value = cutoff;
+      gain.gain.setValueAtTime(volume, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(state.audioMaster);
+      source.onended = () => {
+        source.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+      source.start();
+      source.stop(audio.currentTime + duration);
+    } catch (error) {
+      console.warn("Noise effect could not be played.", error);
+    }
+  }
+
+  function playSwitchSound(activating) {
+    if (activating) {
+      playTone(520, 0.14, { type: "triangle", volume: 0.065 });
+      playTone(780, 0.2, { delay: 0.08, volume: 0.055 });
+      return;
+    }
+    playTone(330, 0.16, { type: "triangle", volume: 0.055 });
+    playTone(220, 0.2, { delay: 0.06, volume: 0.045 });
+  }
+
+  function playEmpWarning() {
+    playTone(740, 0.13, { type: "triangle", volume: 0.06 });
+    playTone(988, 0.18, { delay: 0.19, volume: 0.055 });
+  }
+
+  function startAmbientMusic() {
+    if (!state.sound || state.ambientGain) return;
+    try {
+      const audio = getAudioContext();
+      if (!audio) return;
+
+      const ambientGain = audio.createGain();
+      ambientGain.gain.setValueAtTime(0.001, audio.currentTime);
+      ambientGain.gain.exponentialRampToValueAtTime(0.55, audio.currentTime + 1.2);
+      ambientGain.connect(state.audioMaster);
+      state.ambientGain = ambientGain;
+      state.ambientNodes.push(ambientGain);
+
+      const frameCount = audio.sampleRate * 2;
+      const buffer = audio.createBuffer(1, frameCount, audio.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let index = 0; index < frameCount; index += 1) {
+        samples[index] = (Math.random() * 2 - 1) * 0.35;
+      }
+      const wind = audio.createBufferSource();
+      const windFilter = audio.createBiquadFilter();
+      const windGain = audio.createGain();
+      wind.buffer = buffer;
+      wind.loop = true;
+      windFilter.type = "lowpass";
+      windFilter.frequency.value = 680;
+      windGain.gain.value = 0.16;
+      wind.connect(windFilter);
+      windFilter.connect(windGain);
+      windGain.connect(ambientGain);
+      wind.start();
+      state.ambientSources.push(wind);
+      state.ambientNodes.push(wind, windFilter, windGain);
+
+      [[146.83, 0.009], [220, 0.006]].forEach(([frequency, volume]) => {
+        const pad = audio.createOscillator();
+        const padGain = audio.createGain();
+        pad.type = "sine";
+        pad.frequency.value = frequency;
+        padGain.gain.value = volume;
+        pad.connect(padGain);
+        padGain.connect(ambientGain);
+        pad.start();
+        state.ambientSources.push(pad);
+        state.ambientNodes.push(pad, padGain);
+      });
+
+      const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 783.99, 659.25, 493.88];
+      let note = 0;
+      playTone(melody[note], 1.25, { volume: 0.027 });
+      state.ambientTimer = window.setInterval(() => {
+        playTone(melody[note], 1.25, { volume: 0.027 });
+        note = (note + 1) % melody.length;
+      }, 2600);
+    } catch (error) {
+      console.warn("Nature ambience could not be started.", error);
+    }
+  }
+
+  function stopAmbientMusic() {
+    if (state.ambientTimer !== null) {
+      window.clearInterval(state.ambientTimer);
+      state.ambientTimer = null;
+    }
+    if (!state.audio) return;
+    const stopAt = state.audio.currentTime + 0.18;
+    state.ambientSources.forEach((source) => {
+      source.stop(stopAt);
+    });
+    state.ambientNodes.forEach((node) => node.disconnect());
+    state.ambientSources = [];
+    state.ambientNodes = [];
+    state.ambientGain = null;
   }
 
   function addParticle(x, y, color, count, speed) {
@@ -1106,6 +1264,8 @@
   function update(dt) {
     if (state.mode !== "running") return;
     state.elapsed += dt;
+    state.gyroSoundCooldown = Math.max(0, state.gyroSoundCooldown - dt);
+    state.platformSoundCooldown = Math.max(0, state.platformSoundCooldown - dt);
     state.joltTimer = Math.max(0, state.joltTimer - dt);
     state.joltClock -= dt;
     if (state.joltClock <= 0) {
@@ -1139,6 +1299,10 @@
     if (ringCanRotate && ringDirection !== 0) {
       state.gyroMessage = "";
       state.gyroMessageTimer = 0;
+      if (state.gyroSoundCooldown <= 0) {
+        playTone(370 + state.ringAngles[selectedRing] * 38, 0.11, { type: "triangle", volume: 0.025 });
+        state.gyroSoundCooldown = 0.34;
+      }
     }
     state.spawnClock -= dt;
     if (state.spawnClock <= 0) {
@@ -1202,6 +1366,15 @@
       player.groundedPlatform = null;
     }
     updatePlatformBalance(dt, direction);
+    const activePlatforms = state.platforms.slice(0, getLevelConfig().activePlatformCount);
+    const strongestPlatformMotion = activePlatforms.reduce(
+      (strongest, platform) => Math.max(strongest, Math.abs(platform.angularVelocity)),
+      0
+    );
+    if (strongestPlatformMotion > 0.72 && state.platformSoundCooldown <= 0) {
+      playTone(145 + Math.min(90, strongestPlatformMotion * 24), 0.14, { volume: 0.018 });
+      state.platformSoundCooldown = 0.72;
+    }
 
     const playerBox = getPlayerHitbox();
     let hitObstacle = false;
@@ -2204,7 +2377,12 @@
     state.sound = !state.sound;
     soundToggle.setAttribute("aria-pressed", String(state.sound));
     soundLabel.textContent = state.sound ? "SOUND ON" : "SOUND OFF";
-    if (state.sound) playTone(520, 0.07);
+    if (state.sound) {
+      startAmbientMusic();
+      playTone(520, 0.07);
+    } else {
+      stopAmbientMusic();
+    }
   });
 
   window.addEventListener("keydown", (event) => {
