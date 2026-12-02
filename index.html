@@ -44,7 +44,7 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move to a terrace switch and press E to power its gyroscope ring and stabilize that platform. Use J and L to rotate the selected ring, align all three rings, and press K to prune. Hold Shift to steady all platforms and incoming jolts. Tilt controls are optional.">
+          <canvas id="game-canvas" width="960" height="540" aria-label="Game area. Move to a terrace switch and press E to power its gyroscope ring and stabilize that platform. Use J and L to rotate the selected ring, align all three rings, and press K to prune. EMP warnings appear before a pulse temporarily locks the most recently used switch. Hold Shift to steady all platforms and incoming jolts. Tilt controls are optional.">
           </canvas>
           <div class="screen" id="screen">
             <div class="screen-card">
@@ -70,6 +70,10 @@
           <div class="jolt-notice" id="jolt-notice" role="status" aria-live="polite" hidden>
             <span class="jolt-mark" aria-hidden="true">✦</span>
             <span><strong>WIND JOLT</strong><small>HOLD SHIFT TO STEADY</small></span>
+          </div>
+          <div class="emp-notice" id="emp-notice" role="status" aria-live="polite" hidden>
+            <span class="emp-mark" aria-hidden="true">ϟ</span>
+            <span><strong id="emp-notice-title">EMP WARNING</strong><small id="emp-notice-message"></small></span>
           </div>
           <button class="interact-button" id="interact-button" type="button" hidden>POWER RING <kbd>E</kbd></button>
           <button class="jump-button" id="jump-button" type="button" aria-label="Jump" hidden>JUMP <span aria-hidden="true">↑</span></button>

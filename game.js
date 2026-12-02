@@ -29,6 +29,9 @@
   const balanceMeterFill = document.getElementById("balance-meter-fill");
   const balanceFeedback = document.getElementById("balance-feedback");
   const stabilizeButton = document.getElementById("stabilize-button");
+  const empNotice = document.getElementById("emp-notice");
+  const empNoticeTitle = document.getElementById("emp-notice-title");
+  const empNoticeMessage = document.getElementById("emp-notice-message");
   const joltNotice = document.getElementById("jolt-notice");
   const canvasWrap = document.querySelector(".canvas-wrap");
 
@@ -69,6 +72,12 @@
     orientationTimeout: null,
     switches: createSwitches(),
     selectedRing: null,
+    lastUsedSwitch: null,
+    empClock: null,
+    empWarningTimer: 0,
+    empLockTimer: 0,
+    empTargetSwitch: null,
+    empLockedSwitch: null,
     switchMessage: "",
     switchMessageTimer: 0,
     platforms: createPlatforms(),
@@ -136,6 +145,14 @@
     canvasWrap.classList.remove("is-jolting");
     state.switches = createSwitches();
     state.selectedRing = null;
+    state.lastUsedSwitch = null;
+    state.empClock = null;
+    state.empWarningTimer = 0;
+    state.empLockTimer = 0;
+    state.empTargetSwitch = null;
+    state.empLockedSwitch = null;
+    empNotice.hidden = true;
+    empNotice.classList.remove("is-active", "is-entering");
     state.switchMessage = "";
     state.switchMessageTimer = 0;
     state.platforms = createPlatforms();
@@ -161,6 +178,7 @@
 
   function showGameOver() {
     state.mode = "gameover";
+    empNotice.hidden = true;
     joltNotice.hidden = true;
     canvasWrap.classList.remove("is-jolting");
     screenKicker.textContent = "A LOVELY LITTLE RUN";
@@ -267,8 +285,19 @@
   function interactWithSwitch() {
     const gardenSwitch = findNearbySwitch();
     if (!gardenSwitch) return;
-    gardenSwitch.active = !gardenSwitch.active;
     const switchIndex = state.switches.indexOf(gardenSwitch);
+    if (state.empLockedSwitch === switchIndex && state.empLockTimer > 0) {
+      state.switchMessage = `RING ${switchIndex + 1} EMP LOCKED`;
+      state.switchMessageTimer = 0.8;
+      return;
+    }
+
+    gardenSwitch.active = !gardenSwitch.active;
+    state.lastUsedSwitch = switchIndex;
+    if (state.empClock === null && state.empWarningTimer <= 0 && state.empLockTimer <= 0) {
+      state.empClock = 1.2;
+    }
+    if (state.empWarningTimer > 0) state.empTargetSwitch = switchIndex;
     if (gardenSwitch.active) {
       state.selectedRing = switchIndex;
     } else if (state.selectedRing === switchIndex) {
@@ -448,6 +477,59 @@
     canvasWrap.classList.add("is-jolting");
   }
 
+  function activateEmpPulse() {
+    if (state.empTargetSwitch === null) return;
+    state.empLockedSwitch = state.empTargetSwitch;
+    state.empWarningTimer = 0;
+    state.empLockTimer = 2.4;
+    empNotice.classList.remove("is-entering");
+    empNotice.classList.add("is-active");
+  }
+
+  function updateEmpSystem(dt) {
+    if (state.empLockTimer > 0) {
+      state.empLockTimer = Math.max(0, state.empLockTimer - dt);
+      if (state.empLockTimer === 0) {
+        state.empLockedSwitch = null;
+        state.empTargetSwitch = null;
+        state.empClock = 5.5 + Math.random() * 2.5;
+        empNotice.classList.remove("is-active");
+      }
+      return;
+    }
+
+    if (state.empWarningTimer > 0) {
+      state.empWarningTimer = Math.max(0, state.empWarningTimer - dt);
+      if (state.empWarningTimer === 0) activateEmpPulse();
+      return;
+    }
+
+    if (state.empClock === null || state.lastUsedSwitch === null) return;
+    state.empClock -= dt;
+    if (state.empClock <= 0) {
+      state.empTargetSwitch = state.lastUsedSwitch;
+      state.empWarningTimer = 1.2;
+      empNotice.classList.remove("is-active", "is-entering");
+      void empNotice.offsetWidth;
+      empNotice.classList.add("is-entering");
+    }
+  }
+
+  function updateEmpNotice() {
+    const warning = state.empWarningTimer > 0;
+    const locked = state.empLockTimer > 0 && state.empLockedSwitch !== null;
+    const visible = state.mode === "running" && (warning || locked);
+    empNotice.hidden = !visible;
+    if (!visible) return;
+
+    const switchIndex = warning ? state.empTargetSwitch : state.empLockedSwitch;
+    const seconds = Math.ceil(warning ? state.empWarningTimer : state.empLockTimer);
+    empNoticeTitle.textContent = warning ? "EMP WARNING" : "EMP ACTIVE";
+    empNoticeMessage.textContent = warning
+      ? `RING ${switchIndex + 1} SWITCH LOCKS IN ${seconds}S`
+      : `RING ${switchIndex + 1} SWITCH LOCKED · ${seconds}S`;
+  }
+
   function updatePlatformHud() {
     const active = state.mode === "running" || state.mode === "paused";
     balanceHud.hidden = !active;
@@ -480,13 +562,21 @@
     interactButton.hidden = !gardenSwitch;
     if (gardenSwitch) {
       const switchIndex = state.switches.indexOf(gardenSwitch);
-      interactButton.firstChild.textContent = `RING ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
+      const locked = state.empLockedSwitch === switchIndex && state.empLockTimer > 0;
+      interactButton.disabled = locked;
+      interactButton.firstChild.textContent = locked
+        ? `RING ${switchIndex + 1} · EMP LOCK `
+        : `RING ${switchIndex + 1} · POWER ${gardenSwitch.active ? "OFF " : "ON "}`;
       interactButton.setAttribute(
         "aria-label",
-        gardenSwitch.active
-          ? `Turn off ring ${switchIndex + 1} and its terrace stabilizer`
-          : `Power ring ${switchIndex + 1} and stabilize its terrace`
+        locked
+          ? `Ring ${switchIndex + 1} switch temporarily locked by EMP`
+          : gardenSwitch.active
+            ? `Turn off ring ${switchIndex + 1} and its terrace stabilizer`
+            : `Power ring ${switchIndex + 1} and stabilize its terrace`
       );
+    } else {
+      interactButton.disabled = false;
     }
   }
 
@@ -566,6 +656,7 @@
     }
     state.joltEffects.forEach((effect) => { effect.age += dt; });
     state.joltEffects = state.joltEffects.filter((effect) => effect.age < 1.2);
+    updateEmpSystem(dt);
     state.invulnerable = Math.max(0, state.invulnerable - dt);
     state.switchMessageTimer = Math.max(0, state.switchMessageTimer - dt);
     state.gyroMessageTimer = Math.max(0, state.gyroMessageTimer - dt);
@@ -573,7 +664,10 @@
     state.canopyFlashTimer = Math.max(0, state.canopyFlashTimer - dt);
     const ringDirection = (keys.has("KeyL") ? 1 : 0) - (keys.has("KeyJ") ? 1 : 0);
     const selectedRing = state.selectedRing;
-    if (ringDirection !== 0 && selectedRing !== null && state.switches[selectedRing].active) {
+    const ringSwitchLocked = selectedRing !== null &&
+      state.empLockedSwitch === selectedRing && state.empLockTimer > 0;
+    if (ringDirection !== 0 && selectedRing !== null &&
+      state.switches[selectedRing].active && !ringSwitchLocked) {
       state.ringAngles[selectedRing] =
         (state.ringAngles[selectedRing] + ringDirection * 2.4 * dt + Math.PI * 2) % (Math.PI * 2);
       state.gyroMessage = "";
@@ -1065,6 +1159,8 @@
     state.switches.forEach((gardenSwitch, index) => {
       const x = gardenSwitch.x;
       const active = gardenSwitch.active;
+      const locked = state.empLockedSwitch === index && state.empLockTimer > 0;
+      const warned = state.empTargetSwitch === index && state.empWarningTimer > 0;
       if (active) {
         const glow = ctx.createRadialGradient(x, FLOOR - 23, 2, x, FLOOR - 23, 44);
         glow.addColorStop(0, "rgba(214, 246, 145, .38)");
@@ -1077,22 +1173,30 @@
       ctx.fillRect(x - 20, FLOOR - 15, 40, 16);
       ctx.fillStyle = "#8b8061";
       ctx.fillRect(x - 15, FLOOR - 20, 30, 7);
-      ctx.fillStyle = active ? "#bde879" : "#b47d59";
+      ctx.fillStyle = locked ? "#a9b5ff" : active ? "#bde879" : "#b47d59";
       ctx.beginPath();
       ctx.arc(x, FLOOR - 22, 7, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = "#d6c393";
+      ctx.strokeStyle = locked ? "#c4ccff" : "#d6c393";
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(x, FLOOR - 24);
       ctx.lineTo(x + (active ? 6 : -6), FLOOR - 37);
       ctx.stroke();
-      ctx.fillStyle = active ? "#e5f7ad" : "#d59e70";
+      ctx.fillStyle = locked ? "#e0e5ff" : active ? "#e5f7ad" : "#d59e70";
       ctx.beginPath();
       ctx.arc(x + (active ? 6 : -6), FLOOR - 38, 4, 0, Math.PI * 2);
       ctx.fill();
+
+      if (locked || warned) {
+        ctx.strokeStyle = locked ? "#c2cbff" : "#d8d1ff";
+        ctx.lineWidth = locked ? 2.5 : 1.8;
+        ctx.beginPath();
+        ctx.arc(x, FLOOR - 38, 13 + (warned ? Math.sin(time * 8) * 2 : 0), 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (nearby !== gardenSwitch) {
         ctx.fillStyle = active ? "#dff7ac" : "#c2b69a";
@@ -1107,7 +1211,12 @@
         ctx.fillStyle = "#e3efda";
         ctx.font = '9px "DM Mono", monospace';
         ctx.textAlign = "center";
-        ctx.fillText(`E  RING ${index + 1} ${active ? "OFF" : "ON"}`, x, FLOOR - 50);
+        const prompt = locked
+          ? "EMP LOCK"
+          : warned
+            ? `EMP IN ${Math.ceil(state.empWarningTimer)}`
+            : `E  RING ${index + 1} ${active ? "OFF" : "ON"}`;
+        ctx.fillText(prompt, x, FLOOR - 50);
       }
     });
 
@@ -1263,6 +1372,7 @@
     updateInteractButton();
     updateCanopyHud();
     updatePlatformHud();
+    updateEmpNotice();
     joltNotice.hidden = state.mode !== "running" || state.joltTimer <= 0;
     jumpButton.hidden = state.mode !== "running";
     if (state.mode === "title") drawDemoDew(time);
